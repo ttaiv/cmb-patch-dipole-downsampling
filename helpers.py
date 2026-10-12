@@ -5,7 +5,6 @@ from typing import Literal
 import cmb
 import mne
 import numpy as np
-from cmb.source_space import _join_source_spaces
 from numpy.typing import ArrayLike, NDArray
 
 
@@ -161,7 +160,7 @@ def get_plot_data_from_stc(
         fwd_cerebellum_src = fwd_src[1]
     else:
         n_cortex_verts = fwd_src[0]["nuse"] + fwd_src[1]["nuse"]
-        fwd_cortex_src = _join_source_spaces(fwd_src[:2])
+        fwd_cortex_src = cmb.join_cortical_source_spaces(fwd_src[:2])
         fwd_cerebellum_src = fwd_src[2]
     assert isinstance(fwd_cortex_src, dict)
     assert isinstance(fwd_cerebellum_src, dict)
