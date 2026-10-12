@@ -3,6 +3,7 @@ import json
 import os
 import pickle
 
+import joblib
 import mne
 import numpy as np
 
@@ -12,6 +13,7 @@ from config import (
     cleaned_rank_file,
     cmb_dir,
     depth,
+    dipole_fit_results_file,
     forward_1_layer_file,
     forward_dipole_file,
     inverse_dense_cerebellum_file,
@@ -76,13 +78,27 @@ forward_dipole_src = mne.read_forward_solution(forward_dipole_file)
 
 areas_cortex_2 = helpers.calculate_source_areas(forward_dipole_src["src"][0])
 assert np.allclose(areas_cortex, areas_cortex_2), "Cortex areas do not match!"
+
 areas_dipole_cerebellum = helpers.calculate_cerebellum_patch_areas(
     cerebellum_src=forward_dipole_src["src"][1],
     cb_data=cerebellum_geo,
     cerebellum_subsampling=cerebellum_subsampling,
 )
-areas_dipole = np.concatenate([areas_cortex, areas_dipole_cerebellum])
+# Fix the order of the cerebellum_areas.
+# Areas are in patch order, but the forward's sources are sorted by vertex index.
+dipole_fit_results = joblib.load(dipole_fit_results_file)
+dipole_cerebellum_indices = np.array(
+    [result.dipole_cerebellum_idx for result in dipole_fit_results]
+)
+dipole_forward_order = np.argsort(dipole_cerebellum_indices)
+assert np.array_equal(
+    forward_dipole_src["src"][1]["vertno"],
+    dipole_cerebellum_indices[dipole_forward_order],
+), "Dipole source space does not match the dipole fit results!"
+# Apply fix.
+areas_dipole_cerebellum = areas_dipole_cerebellum[dipole_forward_order]
 
+areas_dipole = np.concatenate([areas_cortex, areas_dipole_cerebellum])
 inv_op_dipole = mne.minimum_norm.make_inverse_operator(
     forward=forward_dipole_src, **inverse_params, source_cov=areas_dipole
 )
