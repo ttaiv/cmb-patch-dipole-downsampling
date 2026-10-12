@@ -7,6 +7,10 @@ import joblib
 import mne
 import numpy as np
 import pandas as pd
+from tqdm import tqdm
+
+import dipole
+import helpers
 from config import (
     cerebellum_subsampling,
     cmb_dir,
@@ -15,10 +19,6 @@ from config import (
     overwrite,
     raw_rest_cleaned_for_cov_file,  # could also be the for noise file, just need info
 )
-from tqdm import tqdm
-
-import dipole
-import helpers
 
 # Fix plotting on Linux wayland
 os.environ["QT_QPA_PLATFORM"] = "xcb"

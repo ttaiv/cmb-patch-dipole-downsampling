@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
+
 from config import (
     cleaned_rank_file,
     noise_cov_file,  # the covariance the inverse methods use

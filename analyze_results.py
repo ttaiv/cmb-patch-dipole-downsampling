@@ -9,6 +9,8 @@ import mne
 import numpy as np
 import pandas as pd
 import pyvista as pv
+
+import helpers
 from config import (
     cerebellum_subsampling,
     cmb_dir,
@@ -21,8 +23,6 @@ from config import (
     source_estimates_dir,
     subject,
 )
-
-import helpers
 
 matplotlib.use("qtagg")
 

@@ -2,6 +2,7 @@
 import os
 
 import mne
+
 from config import (
     conductivity_one_layer,
     conductivity_three_layer,

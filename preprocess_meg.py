@@ -3,6 +3,7 @@ import json
 
 import mne
 import numpy as np
+
 from config import (
     cleaned_rank_file,
     ica_file,

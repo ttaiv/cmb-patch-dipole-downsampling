@@ -5,6 +5,9 @@ import pickle
 import matplotlib.pyplot as plt
 import mne
 import numpy as np
+from tqdm import tqdm
+
+import helpers
 from config import (
     cerebellum_subsampling,
     cmb_dir,
@@ -18,9 +21,6 @@ from config import (
     source_current_density,
     subject,
 )
-from tqdm import tqdm
-
-import helpers
 
 # Fix plotting on Linux wayland
 os.environ["QT_QPA_PLATFORM"] = "xcb"

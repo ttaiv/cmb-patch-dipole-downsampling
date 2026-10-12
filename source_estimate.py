@@ -1,5 +1,7 @@
 # %% Imports
 import mne
+from tqdm import tqdm
+
 from config import (
     inverse_dense_cerebellum_file,
     inverse_dipole_file,
@@ -8,7 +10,6 @@ from config import (
     simulated_evoked_file,
     source_estimates_dir,
 )
-from tqdm import tqdm
 
 # %% Read simulated evoked responses.
 simulated_evoked = mne.read_evokeds(simulated_evoked_file)

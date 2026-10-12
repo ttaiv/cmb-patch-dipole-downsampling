@@ -4,6 +4,10 @@ import pickle
 
 import mne
 import pandas as pd
+from tqdm import tqdm
+
+import dipole
+import helpers
 from config import (
     cerebellum_subsampling,
     cmb_dir,
@@ -14,10 +18,6 @@ from config import (
     method,
     source_estimates_dir,
 )
-from tqdm import tqdm
-
-import dipole
-import helpers
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"
 

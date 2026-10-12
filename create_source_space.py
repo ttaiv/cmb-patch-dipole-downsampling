@@ -4,6 +4,8 @@ import os
 
 import cmb
 import mne
+
+import helpers
 from config import (
     cerebellum_subsampling,
     cmb_dir,
@@ -13,8 +15,6 @@ from config import (
     subject,
     subjects_dir,
 )
-
-import helpers
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"  # compatibility with Linux wayland
 logging.basicConfig(level=logging.DEBUG)

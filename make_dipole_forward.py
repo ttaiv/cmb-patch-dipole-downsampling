@@ -4,6 +4,8 @@ import os
 import joblib
 import mne
 import numpy as np
+
+import helpers
 from config import (
     conductivity_one_layer,
     dipole_fit_results_file,
@@ -17,8 +19,6 @@ from config import (
     subjects_dir,
     trans_file,
 )
-
-import helpers
 
 # Fix plotting on Linux wayland
 os.environ["QT_QPA_PLATFORM"] = "xcb"

@@ -5,6 +5,8 @@ import pickle
 
 import mne
 import numpy as np
+
+import helpers
 from config import (
     cerebellum_subsampling,
     cleaned_rank_file,
@@ -19,8 +21,6 @@ from config import (
     raw_rest_cleaned_for_cov_file,
     reject,
 )
-
-import helpers
 
 # Fix plotting on Linux wayland
 os.environ["QT_QPA_PLATFORM"] = "xcb"
