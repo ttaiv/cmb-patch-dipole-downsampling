@@ -6,4 +6,17 @@ readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [
     "mne @ git+https://github.com/mne-tools/mne-python@45249daa9c463d8656cac8c783c0c5dea4be54ba",
+    "cmb[viz-qt]>=0.1.3",
+    "darkdetect>=0.8.0",
+    "ipykernel>=7.4.0",
+    "joblib>=1.6.0",
+    "matplotlib>=3.11.2",
+    "mne-qt-browser>=0.7.5",
+    "numpy>=2.4.6",
+    "pandas>=3.0.6",
+    "seaborn>=0.13.2",
+    "torch>=2.14.1",  # NOTE: It is recommended to install torch manually to ensure matching the hardware!
+    "tqdm>=4.70.1",
+    "h5io>=0.2.5",
+    "pyarrow>=26.0.0",
 ]
