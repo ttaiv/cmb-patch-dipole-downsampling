@@ -4,7 +4,6 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
-dependencies = []
-
-[tool.uv.sources]
-mne = { git = "https://github.com/mne-tools/mne-python", rev = "45249daa9c463d8656cac8c783c0c5dea4be54ba" }
+dependencies = [
+    "mne @ git+https://github.com/mne-tools/mne-python@45249daa9c463d8656cac8c783c0c5dea4be54ba",
+]
