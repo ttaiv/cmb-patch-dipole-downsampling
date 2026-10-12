@@ -1,0 +1,343 @@
+# %% Imports
+# %% Imports
+import os
+import pickle
+
+import cmb
+import matplotlib
+import mne
+import numpy as np
+import pandas as pd
+import pyvista as pv
+from config import (
+    cerebellum_subsampling,
+    cmb_dir,
+    forward_1_layer_file,
+    forward_3_layer_file,
+    localization_results_dipole_file,
+    localization_results_full_file,
+    method,
+    simulated_stc_dir,
+    source_estimates_dir,
+    subject,
+)
+
+import helpers
+
+matplotlib.use("qtagg")
+
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+os.environ["QT_QPA_PLATFORM"] = "xcb"
+
+
+# %% Helper functions
+def add_marker(
+    plotter: pv.Plotter,
+    position,
+    radius: float = 0.002,
+    color: str = "red",
+    label: str | None = None,
+    name: str = "marker",
+) -> pv.Plotter:
+    """Add a spherical marker (and optional text label) at a 3D position."""
+    position = np.asarray(position, dtype=float)
+    sphere = pv.Sphere(radius=radius, center=position)
+    plotter.add_mesh(sphere, color=color, name=name, pickable=False)
+
+    if label is not None:
+        plotter.add_point_labels(
+            [position],
+            [label],
+            font_size=18,
+            text_color="black",
+            show_points=False,
+            shape_opacity=0.6,
+            always_visible=True,
+            name=f"{name}_label",
+        )
+    return plotter
+
+
+# %% Read results
+results_full = pd.read_parquet(localization_results_full_file)
+results_dipole = pd.read_parquet(localization_results_dipole_file)
+
+# %%
+results_full
+
+# %%
+print("Distance from center (mm) statistics for full source space:")
+print((results_full["dist_from_center"] * 1000).describe().round(2))
+print()
+print("Distance from center (mm) statistics for dipole source space:")
+print((results_dipole["dist_from_center"] * 1000).describe().round(2))
+
+# %% See how many peaks ended to cerebellum
+print("Peaks in cerebellum vs. cortex for full source space:")
+print(results_full["source_space"].value_counts())
+print()
+print("Peaks in cerebellum vs. cortex for dipole source space:")
+print(results_dipole["source_space"].value_counts())
+
+# %%
+df = pd.concat(
+    [results_full.assign(group="full"), results_dipole.assign(group="dipole")],
+    ignore_index=True,
+)
+df["dist_from_center_mm"] = df["dist_from_center"] * 1000
+
+# %%
+
+order = ["full", "dipole"]
+pal = dict(zip(order, ("#4C72B0", "#DD8452")))
+# Make shared histogram bins.
+bin_edges = np.histogram_bin_edges(df["dist_from_center_mm"], bins="auto")
+
+x_label = "Distance from patch center (mm)"
+
+sns.set_theme(style="whitegrid")
+fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+
+# Histogram
+sns.histplot(
+    data=df,
+    x="dist_from_center_mm",
+    hue="group",
+    hue_order=order,
+    palette=pal,
+    bins=bin_edges,
+    stat="density",
+    common_norm=False,
+    element="step",
+    alpha=0.3,
+    ax=axes[0],
+)
+axes[0].set_xlabel(x_label)
+
+# Violin plot
+sns.violinplot(
+    data=df,
+    x="group",
+    y="dist_from_center_mm",
+    hue="group",
+    order=order,
+    hue_order=order,
+    palette=pal,
+    inner="box",
+    legend=False,
+    ax=axes[1],
+)
+axes[1].set_xlabel("")
+axes[1].set_ylabel(x_label)
+
+fig.tight_layout()
+plt.show()
+
+# %%
+from importlib import reload
+
+reload(helpers)
+
+_, mask = helpers.remove_outliers_iqr(results_full["dist_from_center"])
+results_full_no_outliers = results_full[mask]
+print(
+    f"Removed {len(results_full) - len(results_full_no_outliers)} outliers from full results."
+)
+
+(results_full_no_outliers["dist_from_center"] * 1000).describe()
+
+# %%
+_, mask = helpers.remove_outliers_iqr(results_dipole["dist_from_center"])
+results_dipole_no_outliers = results_dipole[mask]
+print(
+    f"Removed {len(results_dipole) - len(results_dipole_no_outliers)} outliers from dipole results."
+)
+
+(results_dipole_no_outliers["dist_from_center"] * 1000).describe()
+
+# %%
+with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
+    cerebellum_geo = pickle.load(f)
+
+cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
+    cb_data=cerebellum_geo,
+    subsampling=cerebellum_subsampling,
+    set_hemi_cerebellum=False,
+    copy_labels=False,
+)
+
+fwd_gt = mne.read_forward_solution(forward_3_layer_file)
+fwd_full = mne.read_forward_solution(forward_1_layer_file)
+
+# %%
+plot_data_params = {
+    "time_point": 0.25,
+    "cerebellum_geo": cerebellum_geo,
+    "cerebellum_subsampling": cerebellum_subsampling,
+    "cerebellum_idx": 1,
+    "cortex_smooth": None,
+    "cerebellum_smooth": 0,
+}
+
+
+def plot_ground_truth_for_patch(patch_idx: int, fwd_dense: mne.Forward) -> pv.Plotter:
+    label_activation = np.load(simulated_stc_dir / f"patch_{patch_idx}.npy")
+    label = cerebellum_labels[patch_idx]
+    vertex_indices, _ = helpers.cerebellum_label_to_forward_indices(
+        label=label,
+        fwd_src=fwd_dense["src"],
+        cerebellum_idx=1,
+    )
+    ground_truth_data = np.zeros((fwd_dense["nsource"], 500), dtype=np.float64)
+    ground_truth_data[vertex_indices, :] = label_activation
+    gt_stc = mne.SourceEstimate(
+        data=ground_truth_data,
+        vertices=[fwd_dense["src"][0]["vertno"], fwd_dense["src"][1]["vertno"]],
+        tmin=0,
+        tstep=0.001,
+        subject=subject,
+    )
+    # Extract temporally peak activation.
+    _, cerebellum_data_gt = cmb.get_plot_data_from_stc(
+        stc=gt_stc,
+        fwd_src=fwd_dense["src"],
+        **plot_data_params,
+    )
+    plotter_gt = cmb.visualization.plot_normal(
+        src_cerebellum=fwd_dense["src"][1],
+        cerebellum_data=cerebellum_data_gt,
+        src_cortex=fwd_dense["src"][0],
+        cortex_data=None,
+        cmap="Reds",
+        backend="pyvistaqt",
+    )
+    return plotter_gt
+
+
+# %% Plot one by one
+patch_idx = 714
+cerebellum_label = cerebellum_labels[patch_idx]
+
+# Ground truth
+gt_plotter = plot_ground_truth_for_patch(
+    patch_idx=patch_idx,
+    fwd_dense=fwd_gt,
+)
+gt_plotter.enable_depth_peeling()
+gt_plotter.actors["cerebellum_mesh"].prop.opacity = 0.4
+patch_center = results_full.loc[patch_idx, "label_center"]
+add_marker(
+    plotter=gt_plotter,
+    position=patch_center,
+    radius=0.002,
+    color="blue",
+    label=None,
+    name="marker",
+)
+
+# Plot estimate.
+
+distance_from_center = results_full.loc[patch_idx, "dist_from_center"]
+print(f"Patch {patch_idx}: Distance from center = {distance_from_center * 1000:.2f} mm")
+
+estimate_full = mne.read_source_estimate(
+    source_estimates_dir / method / "full" / f"patch_{patch_idx}_{method}_full-stc.h5"
+)
+assert isinstance(estimate_full, mne.SourceEstimate)
+
+cortex_data, cerebellum_data = cmb.get_plot_data_from_stc(
+    stc=estimate_full, fwd_src=fwd_full["src"], **plot_data_params
+)
+plotter = cmb.visualization.plot_normal(
+    src_cerebellum=fwd_full["src"][1],
+    cerebellum_data=cerebellum_data,
+    src_cortex=fwd_full["src"][0],
+    cortex_data=cortex_data,
+    cmap="Reds",
+    backend="pyvistaqt",
+)
+plotter.enable_depth_peeling()
+plotter.actors["cerebellum_mesh"].prop.opacity = 0.4
+peak_vertex_pos = results_full.loc[patch_idx, "peak_pos"]
+add_marker(
+    plotter=plotter,
+    position=peak_vertex_pos,
+    radius=0.002,
+    color="green",
+    label=None,
+    name="marker",
+)
+add_marker(
+    plotter=plotter,
+    position=patch_center,
+    radius=0.002,
+    color="blue",
+    label=None,
+    name="center",
+)
+
+# %%
+
+
+# %% Plot
+
+cortex_data_full, cerebellum_data_full = cmb.get_plot_data_from_stc(
+    stc=estimate_full,
+    fwd_src=fwd_full["src"],
+    **plot_data_params,
+)
+cortex_data_dipole, cerebellum_data_dipole = cmb.get_plot_data_from_stc(
+    stc=estimate_dipole,
+    fwd_src=fwd_dipole["src"],
+    **plot_data_params,
+)
+
+global_max = max(
+    np.max(cortex_data_full),
+    np.max(cerebellum_data_full),
+    np.max(cortex_data_dipole),
+    np.max(cerebellum_data_dipole),
+)
+# %%
+plotter_full = cmb.visualization.plot_normal(
+    src_cerebellum=fwd_full["src"][1],
+    cerebellum_data=cerebellum_data_full,
+    src_cortex=fwd_full["src"][0],
+    cortex_data=cortex_data_full,
+    cmap="Reds",
+    clim=(0, global_max),
+    show=False,
+)
+add_marker(
+    plotter=plotter_full,
+    position=fwd_full["src"][1]["rr"][peak_vertex_full],
+    radius=0.005,
+    color="blue",
+    label=None,
+    name="marker",
+)
+plotter_full.actors["cerebellum_mesh"].prop.opacity = 0.4
+plotter_full.show()
+
+# %%
+
+plotter_dipole = cmb.visualization.plot_normal(
+    src_cerebellum=fwd_dipole["src"][1],
+    cerebellum_data=cerebellum_data_dipole,
+    src_cortex=fwd_dipole["src"][0],
+    cortex_data=cortex_data_dipole,
+    cmap="Reds",
+    clim=(0, global_max),
+    show=False,
+)
+add_marker(
+    plotter=plotter_dipole,
+    position=fwd_dipole["src"][1]["rr"][peak_vertex_dipole],
+    radius=0.002,
+    color="red",
+    label=None,
+    name="marker",
+)
+plotter_dipole.show()
