@@ -60,6 +60,8 @@ def evaluate_source_estimate(
         fwd_src=src_patch_dense,
     )
     return {
+        "label_name": label.name,
+        "patch_vertices": label.vertices,
         "peak_vertex": peak_vertex,
         "source_space": source_space,
         "peak_amplitude": peak_amplitude,
