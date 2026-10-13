@@ -13,10 +13,9 @@ from config import (
     cmb_dir,
     forward_1_layer_file,
     forward_dipole_file,
-    localization_results_dipole_file,
-    localization_results_full_file,
-    method,
-    source_estimates_dir,
+    localization_results_file,
+    methods,
+    source_estimate_file,
 )
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"
@@ -83,47 +82,38 @@ del cerebellum_geo  # free memory
 fwd_dipole = mne.read_forward_solution(forward_dipole_file)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)
 
-# %% Make result data frames.
-results_dipole = []
-results_full = []
-for (
-    patch_idx,
-    label,
-) in enumerate(tqdm(cerebellum_labels)):
-    estimate_full = mne.read_source_estimate(
-        source_estimates_dir
-        / method
-        / "full"
-        / f"patch_{patch_idx}_{method}_full-stc.h5"
-    )
-    assert isinstance(estimate_full, mne.SourceEstimate)
-    estimate_dipole = mne.read_source_estimate(
-        source_estimates_dir
-        / method
-        / "dipole"
-        / f"patch_{patch_idx}_{method}_dipole-stc.h5"
-    )
-    assert isinstance(estimate_dipole, mne.SourceEstimate)
+# %% Make result data frames for each method.
+for method in methods:
+    results_dipole = []
+    results_full = []
+    for patch_idx, label in enumerate(tqdm(cerebellum_labels, desc=method)):
+        estimate_full = mne.read_source_estimate(
+            source_estimate_file(method, "full", patch_idx)
+        )
+        assert isinstance(estimate_full, mne.SourceEstimate)
+        estimate_dipole = mne.read_source_estimate(
+            source_estimate_file(method, "dipole", patch_idx)
+        )
+        assert isinstance(estimate_dipole, mne.SourceEstimate)
 
-    result_full = evaluate_source_estimate(
-        estimate=estimate_full,
-        label=label,
-        fwd_src=fwd_full["src"],
-        src_patch_dense=fwd_full["src"][1],
+        result_full = evaluate_source_estimate(
+            estimate=estimate_full,
+            label=label,
+            fwd_src=fwd_full["src"],
+            src_patch_dense=fwd_full["src"][1],
+        )
+        result_dipole = evaluate_source_estimate(
+            estimate=estimate_dipole,
+            label=label,
+            fwd_src=fwd_dipole["src"],
+            src_patch_dense=fwd_full["src"][1],  # full src here!
+        )
+        results_full.append(result_full)
+        results_dipole.append(result_dipole)
+
+    pd.DataFrame(results_full).to_parquet(
+        localization_results_file(method, "full"), index=False
     )
-    result_dipole = evaluate_source_estimate(
-        estimate=estimate_dipole,
-        label=label,
-        fwd_src=fwd_dipole["src"],
-        src_patch_dense=fwd_full["src"][1],  # full src here!
+    pd.DataFrame(results_dipole).to_parquet(
+        localization_results_file(method, "dipole"), index=False
     )
-    results_full.append(result_full)
-    results_dipole.append(result_dipole)
-
-results_full = pd.DataFrame(results_full)
-results_dipole = pd.DataFrame(results_dipole)
-
-# %%
-
-results_full.to_parquet(localization_results_full_file, index=False)
-results_dipole.to_parquet(localization_results_dipole_file, index=False)

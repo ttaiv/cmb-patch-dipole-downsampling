@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Literal
 
 # Input data
 _base_dir = Path("/m/nbe/project/cerebmeg/data/dipole_validation")
@@ -26,7 +27,7 @@ conductivity_three_layer = (0.3, 0.006, 0.3)
 loose = 0.2
 depth = 0.8
 lambda2 = 1.0 / 9.0
-method = "sLORETA"
+methods = ["sLORETA", "dSPM"]
 
 # Epoching
 reject = {
@@ -87,13 +88,24 @@ simulate_evoked_clean_file = _simulation_dir / f"{subject}_clean_{nave}_ave.fif"
 
 _results_dir = _base_dir / "results"
 snr_file = _results_dir / f"{subject}_snr.csv"
-source_estimates_dir = _results_dir / "source_estimates"
-localization_results_full_file = (
-    _results_dir / f"{subject}_localization_results_{method}_full.parquet"
-)
-localization_results_dipole_file = (
-    _results_dir / f"{subject}_localization_results_{method}_dipole.parquet"
-)
+_source_estimates_dir = _results_dir / "source_estimates"
+
+
+def source_estimate_file(
+    method: str, src_type: Literal["full", "dipole"], patch_idx: int
+) -> Path:
+    """Source estimate of one simulated patch for an inverse method and source space."""
+    return (
+        _source_estimates_dir
+        / method
+        / src_type
+        / f"patch_{patch_idx}_{method}_{src_type}-stc.h5"
+    )
+
+
+def localization_results_file(method: str, src_type: Literal["full", "dipole"]) -> Path:
+    """Localization results of all patches for an inverse method and source space."""
+    return _results_dir / f"{subject}_localization_results_{method}_{src_type}.parquet"
 
 
 overwrite = False
