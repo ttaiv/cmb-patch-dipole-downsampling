@@ -184,12 +184,19 @@ for method in methods:
         fig.suptitle(f"Distance from patch center (mm): {method}, {src_type}")
         """
         # 3D view (pyvista)
-        cmb.visualization.plot_normal(
+        plotter = cmb.visualization.plot_normal(
             src_cerebellum=cb_src,
             cerebellum_data=surface_errors,
             cmap="viridis",
             clim=clim,
+            show=True,
             backend="pyvistaqt",
+        )
+        plotter.add_text(
+            f"Distance from patch center (mm)\n{method}, {src_type}",
+            position="upper_left",
+            font_size=12,
+            color="black",
         )
 plt.show()
 
