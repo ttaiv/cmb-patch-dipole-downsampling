@@ -69,7 +69,7 @@ for method in methods:
         )
         results_list.append(df)
 
-results_df = pd.concat(results_list, ignore_index=True) 
+results_df = pd.concat(results_list, ignore_index=True)
 
 # Convert to mm.
 results_df["dist_from_center_mm"] = results_df["dist_from_center"] * 1000
@@ -102,15 +102,15 @@ bin_edges = np.histogram_bin_edges(results_df["dist_from_center_mm"], bins="auto
 x_label = "Distance from patch center (mm)"
 
 sns.set_theme(style="whitegrid")
-# Columns: methods, rows: histogram and violin plot.
+# One histogram per method.
 fig, axes = plt.subplots(
-    2, len(methods), figsize=(6.5 * len(methods), 10), sharey="row", squeeze=False
+    1, len(methods), figsize=(6.5 * len(methods), 5.5), sharey=True, squeeze=False
 )
 
 for col, method in enumerate(methods):
     method_df = results_df[results_df["method"] == method]
+    ax = axes[0, col]
 
-    # Histogram
     sns.histplot(
         data=method_df,
         x="dist_from_center_mm",
@@ -118,30 +118,21 @@ for col, method in enumerate(methods):
         hue_order=src_types,
         palette=pal,
         bins=bin_edges,
-        stat="density",
         common_norm=False,
         element="step",
         alpha=0.3,
-        ax=axes[0, col],
+        ax=ax,
     )
-    axes[0, col].set_title(method)
-    axes[0, col].set_xlabel(x_label)
-
-    # Violin plot
-    sns.violinplot(
-        data=method_df,
-        x="src_type",
-        y="dist_from_center_mm",
-        hue="src_type",
-        order=src_types,
-        hue_order=src_types,
-        palette=pal,
-        inner="box",
-        legend=False,
-        ax=axes[1, col],
-    )
-    axes[1, col].set_xlabel("")
-    axes[1, col].set_ylabel(x_label)
+    # Summary statistics of each source space in the title.
+    stats_lines = []
+    for src_type in src_types:
+        dist = method_df.loc[method_df["src_type"] == src_type, "dist_from_center_mm"]
+        stats_lines.append(
+            f"{src_type}: mean {dist.mean():.1f} ± {dist.std():.1f} mm, "
+            f"median {dist.median():.1f} mm"
+        )
+    ax.set_title("\n".join([method, *stats_lines]))
+    ax.set_xlabel(x_label)
 
 fig.tight_layout()
 plt.show()
