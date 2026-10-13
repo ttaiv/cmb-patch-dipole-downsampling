@@ -59,7 +59,7 @@ def add_marker(
     return plotter
 
 
-# %%
+# %% Read results.
 results_list = []
 for method in methods:
     for src_type in ("full", "dipole"):
@@ -69,77 +69,82 @@ for method in methods:
         )
         results_list.append(df)
 
-results_df = pd.concat(results_list, ignore_index=True)
+results_df = pd.concat(results_list, ignore_index=True) 
 
+# Convert to mm.
+results_df["dist_from_center_mm"] = results_df["dist_from_center"] * 1000
+src_types = ["full", "dipole"]
+# Fixed order for groupbys and plots
+results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
+results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
 
-# %%
-print("Distance from center (mm) statistics for full source space:")
-print((results_full["dist_from_center"] * 1000).describe().round(2))
-print()
-print("Distance from center (mm) statistics for dipole source space:")
-print((results_dipole["dist_from_center"] * 1000).describe().round(2))
+# %% See distance from center statistics
+print("Distance from center (mm) statistics:")
+print(
+    results_df.groupby(["method", "src_type"], observed=True)["dist_from_center_mm"]
+    .describe()
+    .round(2)
+)
 
 # %% See how many peaks ended to cerebellum
-print("Peaks in cerebellum vs. cortex for full source space:")
-print(results_full["source_space"].value_counts())
-print()
-print("Peaks in cerebellum vs. cortex for dipole source space:")
-print(results_dipole["source_space"].value_counts())
-
-# %%
-df = pd.concat(
-    [results_full.assign(group="full"), results_dipole.assign(group="dipole")],
-    ignore_index=True,
+print("Peaks in cerebellum vs. cortex:")
+print(
+    results_df.groupby(["method", "src_type"], observed=True)["source_space"]
+    .value_counts()
+    .unstack()
 )
-df["dist_from_center_mm"] = df["dist_from_center"] * 1000
 
 # %%
-
-order = ["full", "dipole"]
-pal = dict(zip(order, ("#4C72B0", "#DD8452")))
+pal = dict(zip(src_types, ("#4C72B0", "#DD8452")))
 # Make shared histogram bins.
-bin_edges = np.histogram_bin_edges(df["dist_from_center_mm"], bins="auto")
+bin_edges = np.histogram_bin_edges(results_df["dist_from_center_mm"], bins="auto")
 
 x_label = "Distance from patch center (mm)"
 
 sns.set_theme(style="whitegrid")
-fig, axes = plt.subplots(1, 2, figsize=(13, 5))
-
-# Histogram
-sns.histplot(
-    data=df,
-    x="dist_from_center_mm",
-    hue="group",
-    hue_order=order,
-    palette=pal,
-    bins=bin_edges,
-    stat="density",
-    common_norm=False,
-    element="step",
-    alpha=0.3,
-    ax=axes[0],
+# Columns: methods, rows: histogram and violin plot.
+fig, axes = plt.subplots(
+    2, len(methods), figsize=(6.5 * len(methods), 10), sharey="row", squeeze=False
 )
-axes[0].set_xlabel(x_label)
 
-# Violin plot
-sns.violinplot(
-    data=df,
-    x="group",
-    y="dist_from_center_mm",
-    hue="group",
-    order=order,
-    hue_order=order,
-    palette=pal,
-    inner="box",
-    legend=False,
-    ax=axes[1],
-)
-axes[1].set_xlabel("")
-axes[1].set_ylabel(x_label)
+for col, method in enumerate(methods):
+    method_df = results_df[results_df["method"] == method]
+
+    # Histogram
+    sns.histplot(
+        data=method_df,
+        x="dist_from_center_mm",
+        hue="src_type",
+        hue_order=src_types,
+        palette=pal,
+        bins=bin_edges,
+        stat="density",
+        common_norm=False,
+        element="step",
+        alpha=0.3,
+        ax=axes[0, col],
+    )
+    axes[0, col].set_title(method)
+    axes[0, col].set_xlabel(x_label)
+
+    # Violin plot
+    sns.violinplot(
+        data=method_df,
+        x="src_type",
+        y="dist_from_center_mm",
+        hue="src_type",
+        order=src_types,
+        hue_order=src_types,
+        palette=pal,
+        inner="box",
+        legend=False,
+        ax=axes[1, col],
+    )
+    axes[1, col].set_xlabel("")
+    axes[1, col].set_ylabel(x_label)
 
 fig.tight_layout()
 plt.show()
-
 
 # --- STOP HERE ---
 
