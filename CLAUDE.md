@@ -9,8 +9,10 @@ Thesis research code (MNE-Python) testing whether representing each cerebellar c
 ## Environment and commands
 
 - Dependencies are managed with `uv` (`pyproject.toml` + `uv.lock`, Python 3.12). MNE is pinned to a specific git commit of mne-python (dev version needed for `source_cov=` in `make_inverse_operator`). `cmb` is the cerebellum modelling package (segmentation, cerebellar surface/source space, visualization).
-- Always run Python with the project venv: `.venv/bin/python <script>.py` (or `uv run`), not other venvs under `~/dippa`. Recreate with `uv sync`.
-- There are no tests and no build step. Code is formatted with ruff (`uvx ruff format .`, `uvx ruff check .`); ruff is not a project dependency.
+- Always run everything through `uv run` from the project directory (e.g. `uv run python <script>.py`) so the project's `.venv` is used automatically; never call `.venv/bin/...` directly or use other venvs under `~/dippa`. Recreate the env with `uv sync`.
+- There are no tests and no build step. Ruff is a dev dependency; always run it through `uv run` so the project's version is used (not `uvx` or a global install):
+  - Format: `uv run ruff format .`
+  - Lint: `uv run ruff check .`
 - Scripts are written as interactive `# %%` cell notebooks (VS Code / Jupyter style) and contain blocking plotting calls (Qt / pyvista windows). Running a whole script headless may hang on plots; when verifying, run only the relevant logic or import functions from `helpers.py` / `dipole.py`.
 - Scripts set `QT_QPA_PLATFORM=xcb` for Wayland compatibility.
 
