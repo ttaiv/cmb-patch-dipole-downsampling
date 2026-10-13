@@ -140,21 +140,15 @@ plt.show()
 # %% Plot localization error on the cerebellum surface.
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
-cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
-    cerebellum_geo, cerebellum_subsampling, set_hemi_cerebellum=False
-)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)
 cb_src = fwd_full["src"][1]
 
 
-def patch_values_to_surface(patch_values: np.ndarray) -> np.ndarray:
-    """Spread one value per patch to its sources and morph to the cerebellar mesh."""
+def patch_values_to_surface(patch_df: pd.DataFrame, column: str) -> np.ndarray:
+    """Spread each patch's value to its sources and morph to the cerebellar mesh."""
     source_values = np.zeros(cb_src["nuse"])
-    for label, value in zip(cerebellum_labels, patch_values, strict=True):
-        _, mask = helpers.cerebellum_label_to_forward_indices(
-            label, fwd_full["src"], cerebellum_idx=1
-        )
-        source_values[mask] = value
+    for vertices, value in zip(patch_df["patch_vertices"], patch_df[column]):
+        source_values[np.isin(cb_src["vertno"], vertices)] = value
     return cmb.visualization.morph_cerebellum_data(
         source_values, cb_src, cerebellum_geo, cerebellum_subsampling
     )
@@ -164,12 +158,10 @@ def patch_values_to_surface(patch_values: np.ndarray) -> np.ndarray:
 clim = (0, 30)  # mm; a few outliers reach ~140 mm and would wash out the colors
 for method in methods:
     for src_type in src_types:
-        # Rows are in patch order within each method and source space.
-        errors = results_df.loc[
-            (results_df["method"] == method) & (results_df["src_type"] == src_type),
-            "dist_from_center_mm",
-        ].to_numpy()
-        surface_errors = patch_values_to_surface(errors)
+        method_src_df = results_df[
+            (results_df["method"] == method) & (results_df["src_type"] == src_type)
+        ]
+        surface_errors = patch_values_to_surface(method_src_df, "dist_from_center_mm")
 
         # 2D flatmap (matplotlib)
         """
