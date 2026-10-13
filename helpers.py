@@ -5,6 +5,7 @@ from typing import Literal
 import cmb
 import mne
 import numpy as np
+import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
 
@@ -741,3 +742,37 @@ def calculate_snr(
     amplitude_snr = np.sqrt(power_snr)
 
     return power_snr, amplitude_snr
+
+
+def patch_values_to_surface(
+    patch_df: pd.DataFrame,
+    values_column: str,
+    fwd_cerebellum_src: dict,
+    cerebellum_geo: dict,
+    cerebellum_subsampling: Literal["sparse", "dense"],
+) -> np.ndarray:
+    """Spread each patch's value to its sources and morph to the cerebellar mesh.
+
+    Parameters
+    ----------
+    patch_df : pd.DataFrame
+        DataFrame containing patch information, including the vertices and values.
+    values_column : str
+        The name of the column in the DataFrame that contains the values to be spread.
+    fwd_cerebellum_src : dict
+        The cerebellum source space from the forward solution.
+    cerebellum_geo : dict
+        The cerebellum geometry data.
+    cerebellum_subsampling : "sparse" | "dense"
+        The subsampling strategy for the cerebellum.
+    """
+    source_values = np.zeros(fwd_cerebellum_src["nuse"])
+    patch_to_vertices = patch_df["patch_vertices"]
+    values = patch_df[values_column]
+
+    for vertices, value in zip(patch_to_vertices, values):
+        source_values[np.isin(fwd_cerebellum_src["vertno"], vertices)] = value
+
+    return cmb.visualization.morph_cerebellum_data(
+        source_values, fwd_cerebellum_src, cerebellum_geo, cerebellum_subsampling
+    )

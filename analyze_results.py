@@ -144,16 +144,6 @@ fwd_full = mne.read_forward_solution(forward_1_layer_file)
 cb_src = fwd_full["src"][1]
 
 
-def patch_values_to_surface(patch_df: pd.DataFrame, column: str) -> np.ndarray:
-    """Spread each patch's value to its sources and morph to the cerebellar mesh."""
-    source_values = np.zeros(cb_src["nuse"])
-    for vertices, value in zip(patch_df["patch_vertices"], patch_df[column]):
-        source_values[np.isin(cb_src["vertno"], vertices)] = value
-    return cmb.visualization.morph_cerebellum_data(
-        source_values, cb_src, cerebellum_geo, cerebellum_subsampling
-    )
-
-
 # %%
 clim = (0, 30)  # mm; a few outliers reach ~140 mm and would wash out the colors
 for method in methods:
@@ -161,7 +151,8 @@ for method in methods:
         method_src_df = results_df[
             (results_df["method"] == method) & (results_df["src_type"] == src_type)
         ]
-        surface_errors = patch_values_to_surface(method_src_df, "dist_from_center_mm")
+        # Finish this, do nice plot?, do draft final result plots...
+        surface_errors = helpers.patch_values_to_surface()
 
         # 2D flatmap (matplotlib)
         """
@@ -191,6 +182,8 @@ for method in methods:
             color="black",
         )
 plt.show()
+
+# %%
 
 # --- STOP HERE ---
 
