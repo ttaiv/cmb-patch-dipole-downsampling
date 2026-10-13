@@ -27,7 +27,7 @@ conductivity_three_layer = (0.3, 0.006, 0.3)
 loose = 0.2
 depth = 0.8
 lambda2 = 1.0 / 9.0
-methods = ["sLORETA", "dSPM"]
+methods = ["dSPM", "sLORETA"]
 
 # Epoching
 reject = {
