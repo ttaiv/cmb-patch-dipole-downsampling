@@ -16,11 +16,10 @@ from config import (
     cmb_dir,
     forward_1_layer_file,
     forward_3_layer_file,
-    localization_results_dipole_file,
-    localization_results_full_file,
-    method,
+    get_localization_results_file,
+    get_source_estimate_file,
+    methods,
     simulated_stc_dir,
-    source_estimates_dir,
     subject,
 )
 
@@ -60,12 +59,18 @@ def add_marker(
     return plotter
 
 
-# %% Read results
-results_full = pd.read_parquet(localization_results_full_file)
-results_dipole = pd.read_parquet(localization_results_dipole_file)
-
 # %%
-results_full
+results_list = []
+for method in methods:
+    for src_type in ("full", "dipole"):
+        localization_results_file = get_localization_results_file(method, src_type)
+        df = pd.read_parquet(localization_results_file).assign(
+            method=method, src_type=src_type
+        )
+        results_list.append(df)
+
+results_df = pd.concat(results_list, ignore_index=True)
+
 
 # %%
 print("Distance from center (mm) statistics for full source space:")
@@ -134,6 +139,9 @@ axes[1].set_ylabel(x_label)
 
 fig.tight_layout()
 plt.show()
+
+
+# --- STOP HERE ---
 
 # %%
 from importlib import reload
