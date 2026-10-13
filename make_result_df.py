@@ -13,9 +13,9 @@ from config import (
     cmb_dir,
     forward_1_layer_file,
     forward_dipole_file,
-    localization_results_file,
+    get_localization_results_file,
+    get_source_estimate_file,
     methods,
-    source_estimate_file,
 )
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"
@@ -88,11 +88,11 @@ for method in methods:
     results_full = []
     for patch_idx, label in enumerate(tqdm(cerebellum_labels, desc=method)):
         estimate_full = mne.read_source_estimate(
-            source_estimate_file(method, "full", patch_idx)
+            get_source_estimate_file(method, "full", patch_idx)
         )
         assert isinstance(estimate_full, mne.SourceEstimate)
         estimate_dipole = mne.read_source_estimate(
-            source_estimate_file(method, "dipole", patch_idx)
+            get_source_estimate_file(method, "dipole", patch_idx)
         )
         assert isinstance(estimate_dipole, mne.SourceEstimate)
 
@@ -112,8 +112,8 @@ for method in methods:
         results_dipole.append(result_dipole)
 
     pd.DataFrame(results_full).to_parquet(
-        localization_results_file(method, "full"), index=False
+        get_localization_results_file(method, "full"), index=False
     )
     pd.DataFrame(results_dipole).to_parquet(
-        localization_results_file(method, "dipole"), index=False
+        get_localization_results_file(method, "dipole"), index=False
     )

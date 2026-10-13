@@ -3,12 +3,12 @@ import mne
 from tqdm import tqdm
 
 from config import (
+    get_source_estimate_file,
     inverse_dense_cerebellum_file,
     inverse_dipole_file,
     lambda2,
     methods,
     simulated_evoked_file,
-    source_estimate_file,
 )
 
 # %% Read simulated evoked responses.
@@ -38,6 +38,6 @@ for patch_idx, evoked in enumerate(tqdm(simulated_evoked)):
             # Crop to the peak time to save space.
             estimate = estimate.crop(tmin=peak_time, tmax=peak_time)
 
-            fname = source_estimate_file(method, src_type, patch_idx)
+            fname = get_source_estimate_file(method, src_type, patch_idx)
             fname.parent.mkdir(parents=True, exist_ok=True)
             estimate.save(fname, ftype="h5", verbose=False)

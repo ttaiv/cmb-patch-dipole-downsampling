@@ -91,7 +91,7 @@ snr_file = _results_dir / f"{subject}_snr.csv"
 _source_estimates_dir = _results_dir / "source_estimates"
 
 
-def source_estimate_file(
+def get_source_estimate_file(
     method: str, src_type: Literal["full", "dipole"], patch_idx: int
 ) -> Path:
     """Source estimate of one simulated patch for an inverse method and source space."""
@@ -103,7 +103,9 @@ def source_estimate_file(
     )
 
 
-def localization_results_file(method: str, src_type: Literal["full", "dipole"]) -> Path:
+def get_localization_results_file(
+    method: str, src_type: Literal["full", "dipole"]
+) -> Path:
     """Localization results of all patches for an inverse method and source space."""
     return _results_dir / f"{subject}_localization_results_{method}_{src_type}.parquet"
 
