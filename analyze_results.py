@@ -190,9 +190,14 @@ import pyvistaqt as pvqt
 
 cb_faces_pv = np.column_stack([np.full(len(cb_fwd_src["tris"]), 3), cb_fwd_src["tris"]])
 
-# Rows: source spaces, columns: methods.
+# Rows: source spaces, columns: methods, plus a narrow last column for the color bar.
+n_rows, n_cols = len(src_types), len(methods)
 plotter = pvqt.BackgroundPlotter(
-    shape=(len(src_types), len(methods)), window_size=(1600, 900), border=False
+    shape=(n_rows, n_cols + 1),
+    col_weights=[1] * n_cols + [0.18],
+    groups=[(np.s_[:], n_cols)],  # color bar column spans all rows
+    window_size=(1400, 900),
+    border=False,
 )
 plotter.set_background("white")
 for row, src_type in enumerate(src_types):
@@ -200,7 +205,7 @@ for row, src_type in enumerate(src_types):
         method_src_df = results_df[
             (results_df["method"] == method) & (results_df["src_type"] == src_type)
         ]
-        surface_errors = helpers.patch_values_to_surface(
+        surface_ple = helpers.patch_values_to_surface(
             patch_df=method_src_df,
             values_column="dist_from_center_mm",
             fwd_cerebellum_src=cb_fwd_src,
@@ -210,9 +215,9 @@ for row, src_type in enumerate(src_types):
 
         plotter.subplot(row, col)
         mesh = pv.PolyData(cb_fwd_src["rr"], cb_faces_pv)
-        mesh.point_data["error_mm"] = surface_errors
-        plotter.add_mesh(
-            mesh, scalars="error_mm", cmap="viridis", clim=clim, show_scalar_bar=False
+        mesh.point_data["ple_mm"] = surface_ple
+        actor = plotter.add_mesh(
+            mesh, scalars="ple_mm", cmap="viridis", clim=clim, show_scalar_bar=False
         )
         plotter.add_text(f"{method}, {src_type}", font_size=12, color="black")
         # Same view as cmb.visualization.plot_normal.
@@ -222,15 +227,17 @@ for row, src_type in enumerate(src_types):
         plotter.reset_camera()
         plotter.camera.zoom(1.7)  # crop margins; above ~1.8 the edges get clipped
 
-# Vertical bar on the right edge, where it does not overlap the mesh.
+# Shared color bar in its own column (all panels use the same clim).
+plotter.subplot(0, n_cols)
 plotter.add_scalar_bar(
-    title="Error (mm)",
+    title="PLE (mm)",
+    mapper=actor.mapper,
     color="black",
     vertical=True,
-    position_x=0.88,
-    position_y=0.15,
-    height=0.7,
-    width=0.06,
+    position_x=0.35,
+    position_y=0.2,
+    height=0.6,
+    width=0.25,
 )
 plotter.link_views()  # rotate/zoom all four together
 
