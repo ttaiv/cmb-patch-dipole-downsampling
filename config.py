@@ -41,20 +41,20 @@ source_current_density = 1e-3  # Am/m^2
 
 # Output files
 src_file = (
-    _base_dir / "src" / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_src.fif"
+    _base_dir
+    / "src"
+    / subject
+    / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_src.fif"
 )
-ica_file = _base_dir / "meg_processed" / f"{subject}_ica.fif"
+_meg_processed_dir = _base_dir / "meg_processed" / subject
+ica_file = _meg_processed_dir / f"{subject}_ica.fif"
 # Used for adding resting state noise.
-raw_rest_cleaned_for_noise_file = (
-    _base_dir / "meg_processed" / f"{subject}_rest_noise_raw.fif"
-)
+raw_rest_cleaned_for_noise_file = _meg_processed_dir / f"{subject}_rest_noise_raw.fif"
 # Used for estimating noise covariance matrix for inverse model.
-raw_rest_cleaned_for_cov_file = (
-    _base_dir / "meg_processed" / f"{subject}_rest_cov_raw.fif"
-)
-cleaned_rank_file = _base_dir / "meg_processed" / f"{subject}_cleaned_rank.json"
+raw_rest_cleaned_for_cov_file = _meg_processed_dir / f"{subject}_rest_cov_raw.fif"
+cleaned_rank_file = _meg_processed_dir / f"{subject}_cleaned_rank.json"
 
-_forward_dir = _base_dir / "forward_new"
+_forward_dir = _base_dir / "forward" / subject
 forward_1_layer_file = (
     _forward_dir
     / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_1_layer_fwd.fif"
@@ -68,10 +68,10 @@ forward_dipole_file = (
 )
 
 dipole_fit_results_file = (
-    _base_dir / "dipole_fit" / f"dipole_fit_results_{subject}_mag.joblib"
+    _base_dir / "dipole_fit" / subject / f"dipole_fit_results_{subject}_mag.joblib"
 )
 
-_inverse_dir = _base_dir / "inverse_new"
+_inverse_dir = _base_dir / "inverse" / subject
 noise_cov_file = _inverse_dir / f"{subject}_noise_cov.fif"
 inverse_dense_cerebellum_file = (
     _inverse_dir
@@ -81,12 +81,12 @@ inverse_dipole_file = (
     _inverse_dir / f"{subject}_{cortex_spacing}_dipole_1_layer_inv.fif"
 )
 
-_simulation_dir = _base_dir / "simulation"
+_simulation_dir = _base_dir / "simulation" / subject
 simulated_stc_dir = _simulation_dir / "stc"
 simulated_evoked_file = _simulation_dir / f"{subject}_simulated_{nave}_ave.fif"
 simulate_evoked_clean_file = _simulation_dir / f"{subject}_clean_{nave}_ave.fif"
 
-_results_dir = _base_dir / "results"
+_results_dir = _base_dir / "results" / subject
 snr_file = _results_dir / f"{subject}_snr.csv"
 _source_estimates_dir = _results_dir / "source_estimates"
 

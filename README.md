@@ -1,5 +1,6 @@
 # Correct order to run the scripts
 
+0. `make_subject_dirs.py` - Create the subject specific output directories (set `subject` in `config.py` first).
 1. `preprocess_meg.py` - Preprocess the resting-state MEG data and split into two.
 2. `create_source_space.py` - Create source space that contains the cerebellum.
 3. `make_forward_solutions.py` - Create one-layer and three-layer forward solutions.
