@@ -16,11 +16,10 @@ from config import (
     cmb_dir,
     forward_1_layer_file,
     forward_3_layer_file,
-    localization_results_dipole_file,
-    localization_results_full_file,
-    method,
+    get_localization_results_file,
+    get_source_estimate_file,
+    methods,
     simulated_stc_dir,
-    source_estimates_dir,
     subject,
 )
 
@@ -60,80 +59,204 @@ def add_marker(
     return plotter
 
 
-# %% Read results
-results_full = pd.read_parquet(localization_results_full_file)
-results_dipole = pd.read_parquet(localization_results_dipole_file)
+# %% Read results.
+results_list = []
+for method in methods:
+    for src_type in ("full", "dipole"):
+        localization_results_file = get_localization_results_file(method, src_type)
+        df = pd.read_parquet(localization_results_file).assign(
+            method=method, src_type=src_type
+        )
+        results_list.append(df)
 
-# %%
-results_full
+results_df = pd.concat(results_list, ignore_index=True)
 
-# %%
-print("Distance from center (mm) statistics for full source space:")
-print((results_full["dist_from_center"] * 1000).describe().round(2))
-print()
-print("Distance from center (mm) statistics for dipole source space:")
-print((results_dipole["dist_from_center"] * 1000).describe().round(2))
+# Convert to mm.
+results_df["dist_from_center_mm"] = results_df["dist_from_center"] * 1000
+src_types = ["full", "dipole"]
+# Display names for the source spaces in plots.
+src_type_labels = {"full": "full", "dipole": "patch-dipole"}
+# Fixed order for groupbys and plots
+results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
+results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
+
+# %% See distance from center statistics
+print("Distance from center (mm) statistics:")
+print(
+    results_df.groupby(["method", "src_type"], observed=True)["dist_from_center_mm"]
+    .describe()
+    .round(2)
+)
 
 # %% See how many peaks ended to cerebellum
-print("Peaks in cerebellum vs. cortex for full source space:")
-print(results_full["source_space"].value_counts())
-print()
-print("Peaks in cerebellum vs. cortex for dipole source space:")
-print(results_dipole["source_space"].value_counts())
-
-# %%
-df = pd.concat(
-    [results_full.assign(group="full"), results_dipole.assign(group="dipole")],
-    ignore_index=True,
+print("Peaks in cerebellum vs. cortex:")
+print(
+    results_df.groupby(["method", "src_type"], observed=True)["source_space"]
+    .value_counts()
+    .unstack()
 )
-df["dist_from_center_mm"] = df["dist_from_center"] * 1000
 
 # %%
-
-order = ["full", "dipole"]
-pal = dict(zip(order, ("#4C72B0", "#DD8452")))
+hue_order = [src_type_labels[src_type] for src_type in src_types]
+pal = dict(zip(hue_order, ("#4C72B0", "#DD8452")))
 # Make shared histogram bins.
-bin_edges = np.histogram_bin_edges(df["dist_from_center_mm"], bins="auto")
+bin_edges = np.histogram_bin_edges(results_df["dist_from_center_mm"], bins="auto")
 
 x_label = "Distance from patch center (mm)"
 
 sns.set_theme(style="whitegrid")
-fig, axes = plt.subplots(1, 2, figsize=(13, 5))
-
-# Histogram
-sns.histplot(
-    data=df,
-    x="dist_from_center_mm",
-    hue="group",
-    hue_order=order,
-    palette=pal,
-    bins=bin_edges,
-    stat="density",
-    common_norm=False,
-    element="step",
-    alpha=0.3,
-    ax=axes[0],
+# One histogram per method.
+fig, axes = plt.subplots(
+    1, len(methods), figsize=(6.5 * len(methods), 5.5), sharey=True, squeeze=False
 )
-axes[0].set_xlabel(x_label)
 
-# Violin plot
-sns.violinplot(
-    data=df,
-    x="group",
-    y="dist_from_center_mm",
-    hue="group",
-    order=order,
-    hue_order=order,
-    palette=pal,
-    inner="box",
-    legend=False,
-    ax=axes[1],
-)
-axes[1].set_xlabel("")
-axes[1].set_ylabel(x_label)
+for col, method in enumerate(methods):
+    method_df = results_df[results_df["method"] == method]
+    ax = axes[0, col]
+
+    sns.histplot(
+        data=method_df.assign(
+            src_type=method_df["src_type"].cat.rename_categories(src_type_labels)
+        ),
+        x="dist_from_center_mm",
+        hue="src_type",
+        hue_order=hue_order,
+        palette=pal,
+        bins=bin_edges,
+        common_norm=False,
+        element="step",
+        alpha=0.3,
+        ax=ax,
+    )
+    # Summary statistics of each source space in the title.
+    stats_lines = []
+    for src_type in src_types:
+        dist = method_df.loc[method_df["src_type"] == src_type, "dist_from_center_mm"]
+        stats_lines.append(
+            f"{src_type_labels[src_type]}: mean {dist.mean():.1f} ± {dist.std():.1f} mm, "
+            f"median {dist.median():.1f} mm"
+        )
+    ax.set_title("\n".join([method, *stats_lines]))
+    ax.set_xlabel(x_label)
 
 fig.tight_layout()
 plt.show()
+
+# %% Plot localization error on the cerebellum surface.
+with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
+    cerebellum_geo = pickle.load(f)
+fwd_full = mne.read_forward_solution(forward_1_layer_file)
+cb_fwd_src = fwd_full["src"][1]
+
+
+# %%
+clim = (0, 30)  # mm; a few outliers reach ~140 mm and would wash out the colors
+
+# %%
+for method in methods:
+    for src_type in src_types:
+        method_src_df = results_df[
+            (results_df["method"] == method) & (results_df["src_type"] == src_type)
+        ]
+        # Finish this, do nice plot?, do draft final result plots...
+        surface_errors = helpers.patch_values_to_surface()
+
+        # 2D flatmap (matplotlib)
+        """
+        fig = cmb.visualization.plot_flatmap(
+            cerebellum_geo,
+            surface_errors,
+            cerebellum_subsampling,
+            cmap="viridis",
+            clim=clim,
+            show=False,
+        )
+        fig.suptitle(
+            f"Distance from patch center (mm): {method}, {src_type_labels[src_type]}"
+        )
+        """
+        # 3D view (pyvista)
+        plotter = cmb.visualization.plot_normal(
+            src_cerebellum=cb_fwd_src,
+            cerebellum_data=surface_errors,
+            cmap="viridis",
+            clim=clim,
+            show=True,
+            backend="pyvistaqt",
+        )
+        plotter.add_text(
+            f"Distance from patch center (mm)\n{method}, {src_type_labels[src_type]}",
+            position="upper_left",
+            font_size=12,
+            color="black",
+        )
+plt.show()
+
+# %%
+import pyvistaqt as pvqt
+
+cb_faces_pv = np.column_stack([np.full(len(cb_fwd_src["tris"]), 3), cb_fwd_src["tris"]])
+
+# Rows: source spaces, columns: methods, plus a narrow last column for the color bar.
+n_rows, n_cols = len(src_types), len(methods)
+plotter = pvqt.BackgroundPlotter(
+    shape=(n_rows, n_cols + 1),
+    col_weights=[1] * n_cols + [0.18],
+    groups=[(np.s_[:], n_cols)],  # color bar column spans all rows
+    window_size=(1400, 900),
+    border=False,
+)
+plotter.set_background("white")
+for row, src_type in enumerate(src_types):
+    for col, method in enumerate(methods):
+        method_src_df = results_df[
+            (results_df["method"] == method) & (results_df["src_type"] == src_type)
+        ]
+        surface_ple = helpers.patch_values_to_surface(
+            patch_df=method_src_df,
+            values_column="dist_from_center_mm",
+            fwd_cerebellum_src=cb_fwd_src,
+            cerebellum_geo=cerebellum_geo,
+            cerebellum_subsampling=cerebellum_subsampling,
+        )
+
+        plotter.subplot(row, col)
+        mesh = pv.PolyData(cb_fwd_src["rr"], cb_faces_pv)
+        mesh.point_data["ple_mm"] = surface_ple
+        actor = plotter.add_mesh(
+            mesh, scalars="ple_mm", cmap="viridis", clim=clim, show_scalar_bar=False
+        )
+        plotter.add_text(
+            f"{method}, {src_type_labels[src_type]}", font_size=10, color="black"
+        )
+        # Same view as cmb.visualization.plot_normal.
+        plotter.camera.position = (0, -1, 0)
+        plotter.camera.up = (0, 0, 1)
+        plotter.camera.focal_point = mesh.center
+        plotter.reset_camera()
+        plotter.camera.zoom(1.7)  # crop margins; above ~1.8 the edges get clipped
+
+# Shared color bar in its own column (all panels use the same clim).
+plotter.subplot(0, n_cols)
+plotter.add_scalar_bar(
+    title="PLE (mm)",
+    mapper=actor.mapper,
+    color="black",
+    vertical=True,
+    position_x=0.35,
+    position_y=0.2,
+    height=0.6,
+    width=0.25,
+)
+plotter.link_views()  # rotate/zoom all four together
+
+# %%
+
+# --- STOP HERE ---
+
+# %%
+results_df
+
 
 # %%
 from importlib import reload

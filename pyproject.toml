@@ -20,3 +20,8 @@ dependencies = [
     "h5io>=0.2.5",
     "pyarrow>=26.0.0",
 ]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.0",
+]
