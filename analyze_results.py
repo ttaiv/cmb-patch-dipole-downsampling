@@ -141,11 +141,13 @@ plt.show()
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)
-cb_src = fwd_full["src"][1]
+cb_fwd_src = fwd_full["src"][1]
 
 
 # %%
 clim = (0, 30)  # mm; a few outliers reach ~140 mm and would wash out the colors
+
+# %%
 for method in methods:
     for src_type in src_types:
         method_src_df = results_df[
@@ -168,7 +170,7 @@ for method in methods:
         """
         # 3D view (pyvista)
         plotter = cmb.visualization.plot_normal(
-            src_cerebellum=cb_src,
+            src_cerebellum=cb_fwd_src,
             cerebellum_data=surface_errors,
             cmap="viridis",
             clim=clim,
@@ -182,6 +184,45 @@ for method in methods:
             color="black",
         )
 plt.show()
+
+# %%
+import pyvistaqt as pvqt
+
+cb_faces_pv = np.column_stack([np.full(len(cb_fwd_src["tris"]), 3), cb_fwd_src["tris"]])
+
+# Rows: source spaces, columns: methods.
+plotter = pvqt.BackgroundPlotter(
+    shape=(len(src_types), len(methods)), window_size=(1600, 1400)
+)
+plotter.set_background("white")
+for row, src_type in enumerate(src_types):
+    for col, method in enumerate(methods):
+        method_src_df = results_df[
+            (results_df["method"] == method) & (results_df["src_type"] == src_type)
+        ]
+        surface_errors = helpers.patch_values_to_surface(
+            patch_df=method_src_df,
+            values_column="dist_from_center_mm",
+            fwd_cerebellum_src=cb_fwd_src,
+            cerebellum_geo=cerebellum_geo,
+            cerebellum_subsampling=cerebellum_subsampling,
+        )
+
+        plotter.subplot(row, col)
+        mesh = pv.PolyData(cb_fwd_src["rr"], cb_faces_pv)
+        mesh.point_data["error_mm"] = surface_errors
+        plotter.add_mesh(
+            mesh, scalars="error_mm", cmap="viridis", clim=clim, show_scalar_bar=False
+        )
+        plotter.add_text(f"{method}, {src_type}", font_size=12, color="black")
+        # Same view as cmb.visualization.plot_normal.
+        plotter.camera.position = (0, -1, 0)
+        plotter.camera.up = (0, 0, 1)
+        plotter.camera.focal_point = mesh.center
+        plotter.reset_camera()
+
+plotter.add_scalar_bar(title="Distance from patch center (mm)", color="black")
+plotter.link_views()  # rotate/zoom all four together
 
 # %%
 
