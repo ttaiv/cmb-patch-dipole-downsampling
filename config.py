@@ -41,7 +41,10 @@ source_current_density = 1e-3  # Am/m^2
 
 # Output files
 src_file = (
-    _base_dir / "src" / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_src.fif"
+    _base_dir
+    / "src"
+    / subject
+    / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_src.fif"
 )
 meg_processed_dir = _base_dir / "meg_processed" / subject
 ica_file = meg_processed_dir / f"{subject}_ica.fif"
@@ -65,7 +68,7 @@ forward_dipole_file = (
 )
 
 dipole_fit_results_file = (
-    _base_dir / "dipole_fit" / f"dipole_fit_results_{subject}_mag.joblib"
+    _base_dir / "dipole_fit" / subject / f"dipole_fit_results_{subject}_mag.joblib"
 )
 
 _inverse_dir = _base_dir / "inverse" / subject
