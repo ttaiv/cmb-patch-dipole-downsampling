@@ -74,6 +74,8 @@ results_df = pd.concat(results_list, ignore_index=True)
 # Convert to mm.
 results_df["dist_from_center_mm"] = results_df["dist_from_center"] * 1000
 src_types = ["full", "dipole"]
+# Display names for the source spaces in plots.
+src_type_labels = {"full": "full", "dipole": "patch-dipole"}
 # Fixed order for groupbys and plots
 results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
 results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
@@ -95,8 +97,6 @@ print(
 )
 
 # %%
-# Display names for the source spaces in the plot.
-src_type_labels = {"full": "full", "dipole": "patch-dipole"}
 hue_order = [src_type_labels[src_type] for src_type in src_types]
 pal = dict(zip(hue_order, ("#4C72B0", "#DD8452")))
 # Make shared histogram bins.
@@ -171,7 +171,9 @@ for method in methods:
             clim=clim,
             show=False,
         )
-        fig.suptitle(f"Distance from patch center (mm): {method}, {src_type}")
+        fig.suptitle(
+            f"Distance from patch center (mm): {method}, {src_type_labels[src_type]}"
+        )
         """
         # 3D view (pyvista)
         plotter = cmb.visualization.plot_normal(
@@ -183,7 +185,7 @@ for method in methods:
             backend="pyvistaqt",
         )
         plotter.add_text(
-            f"Distance from patch center (mm)\n{method}, {src_type}",
+            f"Distance from patch center (mm)\n{method}, {src_type_labels[src_type]}",
             position="upper_left",
             font_size=12,
             color="black",
@@ -224,7 +226,9 @@ for row, src_type in enumerate(src_types):
         actor = plotter.add_mesh(
             mesh, scalars="ple_mm", cmap="viridis", clim=clim, show_scalar_bar=False
         )
-        plotter.add_text(f"{method}, {src_type}", font_size=12, color="black")
+        plotter.add_text(
+            f"{method}, {src_type_labels[src_type]}", font_size=10, color="black"
+        )
         # Same view as cmb.visualization.plot_normal.
         plotter.camera.position = (0, -1, 0)
         plotter.camera.up = (0, 0, 1)
