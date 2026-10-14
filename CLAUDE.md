@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project purpose
 
-Thesis research code (MNE-Python) testing whether representing each cerebellar cortex "patch" by a single fitted equivalent current dipole ("patch-dipole" source space) improves MEG source localization of the cerebellum compared to the full dense cerebellar source space. Single subject (`sub-s02y2`), simulated data with real resting-state noise.
+Thesis research code (MNE-Python) testing whether representing each cerebellar cortex "patch" by a single fitted equivalent current dipole ("patch-dipole" source space) improves MEG source localization of the cerebellum compared to the full dense cerebellar source space. Simulated data with real resting-state noise. The pipeline runs one subject at a time (`subject` in `config.py`); so far only `sub-s02y2` has been processed, and the other subjects in `megdata/` (10 in total) are to be run the same way.
 
 ## Environment and commands
 
@@ -18,8 +18,9 @@ Thesis research code (MNE-Python) testing whether representing each cerebellar c
 
 ## Pipeline
 
-Top-level scripts are run in order; each reads the previous step's outputs from disk (see README.md for the canonical list):
+Top-level scripts are run in order for the subject set in `config.py`; each reads the previous step's outputs from disk (see README.md for the canonical list):
 
+0. `make_subject_dirs.py` – creates the subject-specific output directories (derived from the output paths in `config.py`).
 1. `preprocess_meg.py` – ICA + filtering of resting-state MEG, split into two halves (one half → noise covariance, other half → noise added to simulations), saves the data rank to JSON.
 2. `create_source_space.py` – cortex (`oct6`) + dense cerebellum source space via `cmb`.
 3. `make_forward_solutions.py` – one-layer (inverse) and three-layer (simulation ground truth) BEM forwards.
@@ -30,14 +31,18 @@ Top-level scripts are run in order; each reads the previous step's outputs from 
 8. `calculate_snr.py` – SNR per simulated patch (not in README list; run after step 7).
 9. `source_estimate.py` – apply both inverses with every method in `config.methods`, crop to peak, save as h5.
 10. `make_result_df.py` – peak-vertex distance to patch center/surface → one parquet per method and source space.
-11. `analyze_results.py` – plots and statistics (outputs in `plots/`).
+11. `analyze_results.py` – plots and statistics for one subject (outputs in `plots/`, which is not split by subject).
 
 `helpers.py` and `dipole.py` are the shared libraries; everything else is a pipeline script.
 
 ## Key conventions and pitfalls
 
-- `config.py` is the single source of parameters and all input/output paths. Data lives outside the repo under `/m/nbe/project/cerebmeg/data/dipole_validation` (and `cmb_dir` for CMB atlas data, loaded as the pickled `cerebellum_geo`). Add new outputs to `config.py` rather than hard-coding paths; outputs that vary per inverse method or source space (`"full"` / `"dipole"`) are path functions there (`source_estimate_file`, `localization_results_file`). `overwrite = False` guards most writes.
+- `config.py` is the single source of parameters and all input/output paths. Data lives outside the repo under `/m/nbe/project/cerebmeg/data/dipole_validation` (and `cmb_dir` for CMB atlas data, loaded as the pickled `cerebellum_geo`). Add new outputs to `config.py` rather than hard-coding paths; outputs that vary per inverse method or source space (`"full"` / `"dipole"`) are path functions there (`get_source_estimate_file`, `get_localization_results_file`). `overwrite = False` guards most writes.
+- Output layout is `<base>/<stage>/<subject>/...` for every stage (`src`, `meg_processed`, `forward`, `dipole_fit`, `inverse`, `simulation`, `results`), and file names also carry the subject. Scripts don't create these directories (except `source_estimate.py`), so run `make_subject_dirs.py` first for a new subject. Inputs (`megdata/<subject>/`, `freesurfer/<subject>/`) are not created by the pipeline.
+- Per-subject inputs: `preprocess_meg.py` needs the raw `<subject>_ses-01_task-restEO_run-01_proc-tsssmctrans_meg.fif` (306 MEG + EOG). In `dipole_validation/megdata/` only `sub-s02y2` has it; the other subjects' copies are in `/m/nbe/project/cerebmeg/data/model_comparison/megdata/<subject>/`. Don't use `restEO_processed_meg.fif` — it is 65 s, magnetometer-only and already filtered. `create_source_space.py` writes the `cmb` segmentation and cerebellar mesh into `freesurfer/<subject>/mri` and `surf`.
+- Manual per-subject step: the ICA EOG/ECG components in `preprocess_meg.py` must be reviewed before saving.
 - Source spaces are always `[cortex, cerebellum]`: index 0 is cortex, index 1 is cerebellum. Forward/stc rows are cortex sources followed by cerebellum sources, so cerebellum rows start at `fwd["src"][0]["nuse"]`.
 - Patch order vs. source order: the per-patch lists (cerebellum labels, dipole fit results, simulated evokeds, `patch_{i}` files) are in patch/label order, but MNE sorts source-space vertices by vertex number. Anything per-patch mapped onto the dipole forward must be reordered with `np.argsort(dipole_cerebellum_idx)` (see `make_inverse_operators.py`). Getting this wrong silently mismatches areas/priors to sources.
+- `mindist` in the forward drops cerebellar sources near the inner skull (61 of ~100k for `sub-s02y2`, no patch emptied). If a patch loses all its sources for a new subject, the patch-restricted fit returns `None` and later steps break; check sources per patch after making the forward.
 - Cerebellar patches come from `helpers.get_subsampled_cerebellum_labels(cerebellum_geo, cerebellum_subsampling, ...)`; the subsampling (`"dense"`) must match the source space.
 - Units are SI (meters, Am); distances are converted to mm only for printing/plotting.
