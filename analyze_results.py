@@ -192,7 +192,7 @@ cb_faces_pv = np.column_stack([np.full(len(cb_fwd_src["tris"]), 3), cb_fwd_src["
 
 # Rows: source spaces, columns: methods.
 plotter = pvqt.BackgroundPlotter(
-    shape=(len(src_types), len(methods)), window_size=(1600, 1400)
+    shape=(len(src_types), len(methods)), window_size=(1600, 900), border=False
 )
 plotter.set_background("white")
 for row, src_type in enumerate(src_types):
@@ -220,8 +220,18 @@ for row, src_type in enumerate(src_types):
         plotter.camera.up = (0, 0, 1)
         plotter.camera.focal_point = mesh.center
         plotter.reset_camera()
+        plotter.camera.zoom(1.7)  # crop margins; above ~1.8 the edges get clipped
 
-plotter.add_scalar_bar(title="Distance from patch center (mm)", color="black")
+# Vertical bar on the right edge, where it does not overlap the mesh.
+plotter.add_scalar_bar(
+    title="Error (mm)",
+    color="black",
+    vertical=True,
+    position_x=0.88,
+    position_y=0.15,
+    height=0.7,
+    width=0.06,
+)
 plotter.link_views()  # rotate/zoom all four together
 
 # %%
