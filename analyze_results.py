@@ -95,7 +95,10 @@ print(
 )
 
 # %%
-pal = dict(zip(src_types, ("#4C72B0", "#DD8452")))
+# Display names for the source spaces in the plot.
+src_type_labels = {"full": "full", "dipole": "patch-dipole"}
+hue_order = [src_type_labels[src_type] for src_type in src_types]
+pal = dict(zip(hue_order, ("#4C72B0", "#DD8452")))
 # Make shared histogram bins.
 bin_edges = np.histogram_bin_edges(results_df["dist_from_center_mm"], bins="auto")
 
@@ -112,10 +115,12 @@ for col, method in enumerate(methods):
     ax = axes[0, col]
 
     sns.histplot(
-        data=method_df,
+        data=method_df.assign(
+            src_type=method_df["src_type"].cat.rename_categories(src_type_labels)
+        ),
         x="dist_from_center_mm",
         hue="src_type",
-        hue_order=src_types,
+        hue_order=hue_order,
         palette=pal,
         bins=bin_edges,
         common_norm=False,
@@ -128,7 +133,7 @@ for col, method in enumerate(methods):
     for src_type in src_types:
         dist = method_df.loc[method_df["src_type"] == src_type, "dist_from_center_mm"]
         stats_lines.append(
-            f"{src_type}: mean {dist.mean():.1f} ± {dist.std():.1f} mm, "
+            f"{src_type_labels[src_type]}: mean {dist.mean():.1f} ± {dist.std():.1f} mm, "
             f"median {dist.median():.1f} mm"
         )
     ax.set_title("\n".join([method, *stats_lines]))
