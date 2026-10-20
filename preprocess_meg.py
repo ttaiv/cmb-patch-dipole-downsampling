@@ -2,21 +2,18 @@
 import json
 
 import mne
-import numpy as np
 
 from config import (
     cleaned_rank_file,
+    h_freq,
     ica_file,
+    l_freq,
+    notch_freqs,
     overwrite,
     raw_rest_cleaned_for_cov_file,
     raw_rest_cleaned_for_noise_file,
     raw_rest_file,
 )
-
-# %% Set paramters.
-notch_freqs = np.array([50.0, 100])
-l_freq = 0.3
-h_freq = 100.0
 
 # %% Load data.
 raw = mne.io.read_raw(raw_rest_file)

@@ -1,6 +1,8 @@
 from pathlib import Path
 from typing import Literal
 
+import numpy as np
+
 # Input data
 _base_dir = Path("/m/nbe/project/cerebmeg/data/dipole_validation")
 subjects_dir = _base_dir / "freesurfer"
@@ -12,6 +14,11 @@ raw_rest_file = (
     _meg_dir / f"{subject}_ses-01_task-restEO_run-01_proc-tsssmctrans_meg.fif"
 )
 trans_file = _meg_dir / f"{subject}_ses-01_coreg-transfile.fif"
+
+# Preprocessing
+notch_freqs = np.array([50.0, 100])
+l_freq = 0.3
+h_freq = 100.0
 
 # Source space parameters
 cerebellum_subsampling = "dense"
