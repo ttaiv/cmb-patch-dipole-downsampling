@@ -58,6 +58,7 @@ src_file = (
 _meg_processed_dir = _base_dir / "meg_processed" / subject
 ica_file = _meg_processed_dir / f"{subject}_ica.fif"
 ica_report_file = _meg_processed_dir / f"{subject}_ica_report.html"
+ica_with_exclude_file = _meg_processed_dir / f"{subject}_excluded_ica.fif"
 # Used for adding resting state noise.
 raw_rest_cleaned_for_noise_file = _meg_processed_dir / f"{subject}_rest_noise_raw.fif"
 # Used for estimating noise covariance matrix for inverse model.
