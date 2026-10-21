@@ -1,0 +1,65 @@
+sub-s01y1
+---------
+"eye_blink": [0],
+"heart_beat": [7, 12],
+"eye_movement": [24, 58],
+"noisy": [11]
+
+sub-s02y2
+---------
+"eye_blink": [4],
+"heart_beat": [20],
+
+sub-s03y3
+---------
+"eye_blink": [5],
+"heart_beat": [0, 36],
+"eye_movement": [1],
+
+sub-s04y4
+---------
+"heart_beat": [4],
+"eye_movement": [15],
+
+sub-s05y1
+---------
+"eye_blink": [13],
+"heart_beat": [1],
+
+sub-s08y4
+---------
+"eye_blink": [0],
+"heart_beat": [22],
+"eye_movement": [5],
+"noisy": [11]
+
+sub-s13y2
+---------
+"eye_blink": [17],
+"heart_beat": [0],
+"noisy": [1]
+
+sub-s15y4
+---------
+"eye_blink": [0],
+"heart_beat": [15],
+"eye_movement": [33, 50],
+"noisy": [10]
+
+sub-s30y2
+---------
+"eye_blink": [3],
+"heart_beat": [6],
+"eye_movement": [],
+"noisy": [51]
+
+sub-s32y4
+---------
+"eye_blink": [4],
+"heart_beat": [1, 21],
+
+
+
+
+
+
