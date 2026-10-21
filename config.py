@@ -7,7 +7,7 @@ import numpy as np
 _base_dir = Path("/m/nbe/project/cerebmeg/data/dipole_validation")
 subjects_dir = _base_dir / "freesurfer"
 cmb_dir = Path("/u/69/taivait1/unix/cmb_data")
-subject = "sub-s02y2"
+subject = "sub-s01y1"
 
 _meg_dir = _base_dir / "megdata" / subject
 raw_rest_file = (
@@ -55,6 +55,7 @@ src_file = (
 )
 _meg_processed_dir = _base_dir / "meg_processed" / subject
 ica_file = _meg_processed_dir / f"{subject}_ica.fif"
+ica_report_file = _meg_processed_dir / f"{subject}_ica_report.html"
 # Used for adding resting state noise.
 raw_rest_cleaned_for_noise_file = _meg_processed_dir / f"{subject}_rest_noise_raw.fif"
 # Used for estimating noise covariance matrix for inverse model.

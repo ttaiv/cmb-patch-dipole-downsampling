@@ -25,40 +25,6 @@ sss_rank = mne.compute_rank(
 )["meg"]
 print(f"Original rank: {sss_rank}")
 
-# %% Notch filter.
-raw = raw.load_data().notch_filter(freqs=notch_freqs)
-
-# %% Fit ICA.
-# Use 1 Hz high-pass here.
-raw_ica = raw.copy().filter(l_freq=1.0, h_freq=h_freq)
-ica = mne.preprocessing.ICA(
-    rng=11,
-    method="infomax",
-)
-ica.fit(raw_ica, picks="meg")
-print(f"Explained variance: {ica.get_explained_variance_ratio(raw_ica)}")
-
-# %% Select components to exclude.
-eog_inds, eog_scores = ica.find_bads_eog(raw_ica, verbose=False)
-print(f"Detected EOG components: {eog_inds}")
-
-ecg_inds, ecg_scores = ica.find_bads_ecg(raw_ica, verbose=False)
-print(f"Detected ECG components: {ecg_inds}")
-
-# %% Check excluded components.
-candidate_exclude = sorted(set(eog_inds + ecg_inds))
-ica.plot_properties(raw_ica, picks=candidate_exclude)
-ica.plot_sources(raw_ica, picks=candidate_exclude)
-
-# %% Exclude them if all good.
-ica.exclude = candidate_exclude
-
-# %% Save ICA.
-ica.save(
-    fname=ica_file,
-    overwrite=overwrite,
-)
-
 # %% Clean raw with ICA and apply bandpass filter.
 raw = raw.filter(l_freq=l_freq, h_freq=h_freq)
 ica.apply(raw)
