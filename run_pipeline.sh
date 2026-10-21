@@ -6,11 +6,13 @@
 # Runs the given steps in order for each subject (default: all in subjects.txt).
 # The subject is passed to config.py with the SUBJECT environment variable.
 # A failing step skips the remaining steps for that subject only.
-# Output of each step goes to logs/<subject>_<step>.log.
+# Output of each step is printed to the terminal and saved to logs/<subject>_<step>.log.
 
 # Treat use of an undefined variable as an error (catches typos).
 # No `set -e`: a failing step should not stop the whole script, it is handled below.
-set -u
+# `pipefail` makes a pipeline fail if any command in it fails, so a failing Python
+# script is detected even though its output is piped to `tee` below.
+set -u -o pipefail
 
 # Run from the project directory so relative paths (subjects.txt, logs/, scripts)
 # and `uv run` work no matter where the script is called from.
@@ -46,7 +48,8 @@ export MNE_BROWSER_BACKEND=matplotlib
 export MNE_3D_OFF_SCREEN=true       
 export PYVISTA_OFF_SCREEN=true
 
-# Write Python output to the log immediately, so `tail -f` works.
+# Write Python output immediately instead of in chunks, so it shows up in the
+# terminal and log as it happens (and `tail -f` on the log works).
 export PYTHONUNBUFFERED=1
 
 mkdir -p logs
@@ -59,10 +62,11 @@ for s in $subjects; do
         log="logs/${s}_${step%.py}.log"
         echo "[$s] $step"
         # SUBJECT=$s sets the variable only for this command, config.py reads it.
-        # Both normal output and errors (2>&1) go to the log file.
+        # Both normal output and errors (2>&1) are piped to `tee`, which prints
+        # them to the terminal and also writes them to the log file.
         # If the script exits with an error, record the subject and skip its
         # remaining steps (`continue 2` continues the outer subject loop).
-        if ! SUBJECT=$s uv run python "$step" > "$log" 2>&1; then
+        if ! SUBJECT=$s uv run python "$step" 2>&1 | tee "$log"; then
             echo "[$s] FAILED at $step (see $log)"
             failed+=("$s")
             continue 2
