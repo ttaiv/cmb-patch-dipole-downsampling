@@ -15,7 +15,7 @@ from config import (
 # %% Load data.
 raw = mne.io.read_raw(raw_rest_file)
 
-# %% Notch and bandbass filter.
+# %% Notch and bandpass filter.
 # Use 1 Hz high-pass here for ICA fitting.
 raw = (
     raw.load_data()
@@ -53,7 +53,7 @@ report = mne.Report(title=f"ICA components for {subject}")
 report.add_ica(
     ica,
     n_components=ica.n_components_,
-    title=f"ICA cleaninig for {subject}",
+    title=f"ICA cleaning for {subject}",
     inst=raw,
     picks=None,
     ecg_evoked=ecg_epochs.average(),  # pyright: ignore[reportAttributeAccessIssue]
