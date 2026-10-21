@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from typing import Literal
 
@@ -7,7 +8,8 @@ import numpy as np
 _base_dir = Path("/m/nbe/project/cerebmeg/data/dipole_validation")
 subjects_dir = _base_dir / "freesurfer"
 cmb_dir = Path("/u/69/taivait1/unix/cmb_data")
-subject = "sub-s01y1"
+# SUBJECT environment variable overrides the default
+subject = os.environ.get("SUBJECT", "sub-s01y1")
 
 _meg_dir = _base_dir / "megdata" / subject
 raw_rest_file = (

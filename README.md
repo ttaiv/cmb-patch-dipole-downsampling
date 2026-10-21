@@ -12,3 +12,14 @@
 10. `source_estimate.py` - Estimate source time courses from simulated data with the normal one-layer and patch-dipole forward solutions.
 11. `make_result_df.py` - Create a dataframe with the results of the source estimation (compute distance between estimated peak and patch center).
 12. `analyze_results.py` - Analyze the results of the source estimation.
+
+# Running for several subjects
+
+By default the scripts run for `subject` set in `config.py`. Setting the `SUBJECT` environment variable overrides it, and `run_pipeline.sh` uses this to run steps for every subject in `subjects.txt` (or the ones given with `-s`) with plotting made non-blocking:
+
+```bash
+./run_pipeline.sh make_subject_dirs.py fit_ica.py
+./run_pipeline.sh -s "sub-s03y3 sub-s04y4" fit_dipoles.py make_dipole_forward.py
+```
+
+Each step's output goes to `logs/<subject>_<step>.log`. A failing step skips the remaining steps for that subject only. Manual steps (ICA review) still have to be done between runs, and `analyze_results.py` is meant to be run interactively.

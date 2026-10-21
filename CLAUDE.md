@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project purpose
 
-Thesis research code (MNE-Python) testing whether representing each cerebellar cortex "patch" by a single fitted equivalent current dipole ("patch-dipole" source space) improves MEG source localization of the cerebellum compared to the full dense cerebellar source space. Simulated data with real resting-state noise. The pipeline runs one subject at a time (`subject` in `config.py`); so far only `sub-s02y2` has been processed, and the other subjects in `megdata/` (10 in total) are to be run the same way.
+Thesis research code (MNE-Python) testing whether representing each cerebellar cortex "patch" by a single fitted equivalent current dipole ("patch-dipole" source space) improves MEG source localization of the cerebellum compared to the full dense cerebellar source space. Simulated data with real resting-state noise. The pipeline runs one subject at a time (`subject` in `config.py`, overridable with the `SUBJECT` env var; `run_pipeline.sh` loops steps over `subjects.txt` with non-blocking plot backends and per-step logs in `logs/`); so far only `sub-s02y2` has been processed, and the other subjects in `megdata/` (10 in total) are to be run the same way.
 
 ## Environment and commands
 
