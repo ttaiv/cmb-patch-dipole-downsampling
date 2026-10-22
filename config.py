@@ -66,10 +66,12 @@ raw_rest_cleaned_for_cov_file = _meg_processed_dir / f"{subject}_rest_cov_raw.fi
 cleaned_rank_file = _meg_processed_dir / f"{subject}_cleaned_rank.json"
 
 _forward_dir = _base_dir / "forward" / subject
+bem_1_layer_file = _forward_dir / f"{subject}_ico{ico}_1_layer_bem-sol.fif"
 forward_1_layer_file = (
     _forward_dir
     / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_1_layer_fwd.fif"
 )
+bem_3_layer_file = _forward_dir / f"{subject}_ico{ico}_3_layer_bem-sol.fif"
 forward_3_layer_file = (
     _forward_dir
     / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_3_layer_fwd.fif"
