@@ -29,6 +29,8 @@ cortex_spacing = "oct6"
 # Forward solution parameters
 mindist = 3.0  # mm
 ico = 5  # raise to 5 because smaller mindist
+# Outer skull and scalp of the three layer BEM, coarser to fit the solution in memory.
+ico_outer = 4
 conductivity_one_layer = (0.3,)
 conductivity_three_layer = (0.3, 0.006, 0.3)
 
@@ -71,7 +73,7 @@ forward_1_layer_file = (
     _forward_dir
     / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_1_layer_fwd.fif"
 )
-bem_3_layer_file = _forward_dir / f"{subject}_ico{ico}_3_layer_bem-sol.fif"
+bem_3_layer_file = _forward_dir / f"{subject}_ico{ico}-{ico_outer}_3_layer_bem-sol.fif"
 forward_3_layer_file = (
     _forward_dir
     / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_3_layer_fwd.fif"

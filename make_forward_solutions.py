@@ -15,6 +15,7 @@ from config import (
     forward_1_layer_file,
     forward_3_layer_file,
     ico,
+    ico_outer,
     mindist,
     overwrite,
     raw_rest_cleaned_for_cov_file,  # could also be the for noise file, just need info
@@ -83,7 +84,6 @@ def assert_patches_keep_sources(
 # %% Define common parameters for BEM and forward solutions.
 bem_model_params = {
     "subject": subject,
-    "ico": ico,
     "subjects_dir": subjects_dir,
 }
 original_src = mne.read_source_spaces(src_file)
@@ -105,7 +105,9 @@ del cb_data  # free memory
 
 # %% Make one layer forward.
 bem_1_layer = mne.make_bem_solution(
-    surfs=mne.make_bem_model(conductivity=conductivity_one_layer, **bem_model_params)
+    surfs=mne.make_bem_model(
+        conductivity=conductivity_one_layer, ico=ico, **bem_model_params
+    )
 )
 assert_inner_skull_resolution(bem_1_layer, mindist)
 
@@ -114,9 +116,18 @@ assert isinstance(forward_1_layer, mne.Forward)
 assert_patches_keep_sources(forward_1_layer, original_src, cerebellum_labels)
 
 # %% Make three layer forward.
-bem_3_layer = mne.make_bem_solution(
-    surfs=mne.make_bem_model(conductivity=conductivity_three_layer, **bem_model_params)
+# Fine inner skull (where mindist matters), coarser outer skull and scalp.
+surfs_fine = mne.make_bem_model(
+    conductivity=conductivity_three_layer, ico=ico, **bem_model_params
 )
+surfs_coarse = mne.make_bem_model(
+    conductivity=conductivity_three_layer, ico=ico_outer, **bem_model_params
+)
+# Surfaces are ordered outer skin, outer skull, inner skull; pick by id to be safe.
+surfs_mixed = [s for s in surfs_coarse if s["id"] != FIFF.FIFFV_BEM_SURF_ID_BRAIN] + [
+    s for s in surfs_fine if s["id"] == FIFF.FIFFV_BEM_SURF_ID_BRAIN
+]
+bem_3_layer = mne.make_bem_solution(surfs=surfs_mixed)
 assert_inner_skull_resolution(bem_3_layer, mindist)
 
 forward_3_layer = mne.make_forward_solution(bem=bem_3_layer, **forward_params)
