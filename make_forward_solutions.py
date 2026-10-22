@@ -108,23 +108,30 @@ bem_1_layer = mne.make_bem_solution(
     surfs=mne.make_bem_model(conductivity=conductivity_one_layer, **bem_model_params)
 )
 assert_inner_skull_resolution(bem_1_layer, mindist)
-mne.write_bem_solution(bem_1_layer_file, bem_1_layer, overwrite=overwrite)
 
 forward_1_layer = mne.make_forward_solution(bem=bem_1_layer, **forward_params)
 assert isinstance(forward_1_layer, mne.Forward)
 assert_patches_keep_sources(forward_1_layer, original_src, cerebellum_labels)
-mne.write_forward_solution(forward_1_layer_file, forward_1_layer, overwrite=overwrite)
 
 # %% Make three layer forward.
 bem_3_layer = mne.make_bem_solution(
     surfs=mne.make_bem_model(conductivity=conductivity_three_layer, **bem_model_params)
 )
 assert_inner_skull_resolution(bem_3_layer, mindist)
-mne.write_bem_solution(bem_3_layer_file, bem_3_layer, overwrite=overwrite)
 
 forward_3_layer = mne.make_forward_solution(bem=bem_3_layer, **forward_params)
 assert isinstance(forward_3_layer, mne.Forward)
 assert_patches_keep_sources(forward_3_layer, original_src, cerebellum_labels)
+
+# %% Check that both forwards kept the same sources.
+# Simulations use the three layer forward and inverses the one layer forward.
+for src_1_layer, src_3_layer in zip(forward_1_layer["src"], forward_3_layer["src"]):
+    assert np.array_equal(src_1_layer["vertno"], src_3_layer["vertno"])
+
+# %% Save BEM and forward solutions only after all checks have passed.
+mne.write_bem_solution(bem_1_layer_file, bem_1_layer, overwrite=overwrite)
+mne.write_forward_solution(forward_1_layer_file, forward_1_layer, overwrite=overwrite)
+mne.write_bem_solution(bem_3_layer_file, bem_3_layer, overwrite=overwrite)
 mne.write_forward_solution(forward_3_layer_file, forward_3_layer, overwrite=overwrite)
 
 # %%
