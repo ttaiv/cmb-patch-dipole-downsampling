@@ -1,5 +1,4 @@
 # %% Imports
-import os
 import pickle
 
 import matplotlib.pyplot as plt
@@ -21,9 +20,6 @@ from config import (
     source_current_density,
     subject,
 )
-
-# Fix plotting on Linux wayland
-os.environ["QT_QPA_PLATFORM"] = "xcb"
 
 # %% Create base waveform.
 # Get info from the resting state raw file.
@@ -123,3 +119,5 @@ for i, label in enumerate(tqdm(cerebellum_labels)):
 
 mne.write_evokeds(simulated_evoked_file, sim_evokeds)
 mne.write_evokeds(simulate_evoked_clean_file, clean_evokeds)
+
+# %%
