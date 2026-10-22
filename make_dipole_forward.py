@@ -7,15 +7,13 @@ import numpy as np
 
 import helpers
 from config import (
-    conductivity_one_layer,
+    bem_1_layer_file,
     dipole_fit_results_file,
     forward_dipole_file,
-    ico,
     mindist,
     overwrite,
     raw_rest_cleaned_for_cov_file,  # could also be the for noise file, just need info
     src_file,
-    subject,
     subjects_dir,
     trans_file,
 )
@@ -58,13 +56,7 @@ src_dipole.plot(subjects_dir=subjects_dir)
 # %% Make a forward solution for the dipole source space.
 info = mne.io.read_info(raw_rest_cleaned_for_cov_file)
 
-bem_surfs = mne.make_bem_model(
-    subject,
-    ico=ico,
-    conductivity=conductivity_one_layer,
-    subjects_dir=subjects_dir,
-)
-bem = mne.make_bem_solution(bem_surfs)
+bem = mne.read_bem_solution(bem_1_layer_file)
 fwd = mne.make_forward_solution(
     info,
     trans_file,
