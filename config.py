@@ -28,7 +28,7 @@ cortex_spacing = "oct6"
 
 # Forward solution parameters
 mindist = 3.0  # mm
-ico = 4  # for BEM surfaces
+ico = 5  # raise to 5 because smaller mindist
 conductivity_one_layer = (0.3,)
 conductivity_three_layer = (0.3, 0.006, 0.3)
 
