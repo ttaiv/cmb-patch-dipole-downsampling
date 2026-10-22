@@ -1,74 +1,89 @@
 # %% Imports
 import json
+import warnings
 
 import mne
-import numpy as np
 
 from config import (
     cleaned_rank_file,
-    ica_file,
+    h_freq,
+    ica_with_exclude_file,
+    l_freq,
+    notch_freqs,
     overwrite,
     raw_rest_cleaned_for_cov_file,
     raw_rest_cleaned_for_noise_file,
     raw_rest_file,
 )
 
-# %% Set paramters.
-notch_freqs = np.array([50.0, 100])
-l_freq = 0.3
-h_freq = 100.0
 
-# %% Load data.
-raw = mne.io.read_raw(raw_rest_file)
+# %% Helper function to computer rank.
+def compute_robust_meg_rank(raw) -> int:
+    """Return the MEG rank, estimated two ways with MNE and cross-checked."""
+    # Remove the mean from each channel to ensure that covariance and data-based rank
+    # estimates agree.
+    raw_meg = (
+        raw.copy()
+        .pick("meg", exclude="bads")
+        .apply_function(lambda x: x - x.mean(), channel_wise=True)
+    )
 
-# %% Get original rank.
-sss_rank = mne.compute_rank(
-    raw,
-    rank="info",
-)["meg"]
-print(f"Original rank: {sss_rank}")
+    with warnings.catch_warnings():
+        warnings.filterwarnings(
+            "ignore", message="Something went wrong in the data-driven estimation"
+        )
+        # Estimate rank from the data. The default tolerance counts the float32 rounding
+        # noise of FIF files as rank, so use a relative tolerance instead.
+        rank_data = mne.compute_rank(
+            raw_meg,
+            tol=1e-5,  # pyright: ignore[reportArgumentType]
+            tol_kind="relative",
+        )["meg"]
 
-# %% Notch filter.
-raw = raw.load_data().notch_filter(freqs=notch_freqs)
+        # Estimate rank from the covariance, with MNE's default tolerance.
+        cov = mne.compute_raw_covariance(raw_meg)
+        rank_cov = mne.compute_rank(cov, info=raw_meg.info)["meg"]
 
-# %% Fit ICA.
-# Use 1 Hz high-pass here.
-raw_ica = raw.copy().filter(l_freq=1.0, h_freq=h_freq)
-ica = mne.preprocessing.ICA(
-    rng=11,
-    method="infomax",
+    if rank_data != rank_cov:
+        raise ValueError(
+            f"Rank estimates disagree: data {rank_data}, covariance {rank_cov}."
+        )
+    return rank_data
+
+
+# %% Load raw data and ICA.
+raw = mne.io.read_raw(raw_rest_file, preload=True)
+print(
+    f"Loaded raw data with {len(raw.ch_names)} channels and {raw.n_times} time points."
 )
-ica.fit(raw_ica, picks="meg")
-print(f"Explained variance: {ica.get_explained_variance_ratio(raw_ica)}")
+ica = mne.preprocessing.read_ica(ica_with_exclude_file)
+print(f"Loaded ICA with {ica.n_components_} components.")
 
-# %% Select components to exclude.
-eog_inds, eog_scores = ica.find_bads_eog(raw_ica, verbose=False)
-print(f"Detected EOG components: {eog_inds}")
-
-ecg_inds, ecg_scores = ica.find_bads_ecg(raw_ica, verbose=False)
-print(f"Detected ECG components: {ecg_inds}")
-
-# %% Check excluded components.
-candidate_exclude = sorted(set(eog_inds + ecg_inds))
-ica.plot_properties(raw_ica, picks=candidate_exclude)
-ica.plot_sources(raw_ica, picks=candidate_exclude)
-
-# %% Exclude them if all good.
-ica.exclude = candidate_exclude
-
-# %% Save ICA.
-ica.save(
-    fname=ica_file,
-    overwrite=overwrite,
+# %% Apply filters.
+raw = raw.filter(l_freq=l_freq, h_freq=h_freq, n_jobs=-1).notch_filter(
+    freqs=notch_freqs
 )
 
-# %% Clean raw with ICA and apply bandpass filter.
-raw = raw.filter(l_freq=l_freq, h_freq=h_freq)
+# %% Compute rank before ICA.
+rank_before_ica = compute_robust_meg_rank(raw)
+print(f"Data rank before ICA: {rank_before_ica}")
+
+# %% Apply ICA to remove artifacts.
 ica.apply(raw)
 
 # %% Plot cleaned data.
 raw.plot()
 _ = raw.compute_psd(fmax=130.0).plot()
+
+# %% Compute rank after ICA and check that it matches the expected rank.
+rank = compute_robust_meg_rank(raw)
+print(f"Data rank after preprocessing: {rank}")
+
+if rank != rank_before_ica - len(ica.exclude):
+    raise ValueError(
+        f"Rank after ICA ({rank}) does not match expected rank "
+        f"({rank_before_ica - len(ica.exclude)})."
+    )
 
 # %% Split data to half.
 # Other half is used to estimate noise covariance matrix for inverse model and the other to simulate resting state noise.
@@ -76,7 +91,7 @@ time_split = raw.times[-1] / 2
 first_half = raw.copy().crop(tmin=0, tmax=time_split, include_tmax=False)
 second_half = raw.copy().crop(tmin=time_split, tmax=None)
 
-# %% Save cleaned data.
+# %% Save cleaned data and rank information.
 first_half.save(
     fname=raw_rest_cleaned_for_noise_file,
     overwrite=overwrite,
@@ -86,26 +101,11 @@ second_half.save(
     overwrite=overwrite,
 )
 
-# %% Save rank of cleaned data.
-cleaned_rank = sss_rank - len(ica.exclude)
-
-# Compare against rank deduced from empirical covariance matrix.
-cov = mne.compute_raw_covariance(raw, method="empirical")
-rank_from_cov = mne.compute_rank(cov, info=raw.info)
-
-if cleaned_rank != rank_from_cov["meg"]:
-    raise ValueError(
-        f"Rank from cleaned data ({cleaned_rank}) does not match rank from covariance matrix ({rank_from_cov['meg']})!"
-    )
-
-print(f"Cleaned rank: {cleaned_rank}")
-rank = {"meg": cleaned_rank}  # this can be passed for MNE functions
-
 with open(cleaned_rank_file, "w") as f:
     json.dump(
         {
-            "rank": rank,
-            "sss_rank": sss_rank,
+            "rank": {"meg": rank},  # MNE functions take rank in this format
+            "rank_before_ica": {"meg": rank_before_ica},
             "ica_exclude": [int(x) for x in ica.exclude],
         },
         f,
