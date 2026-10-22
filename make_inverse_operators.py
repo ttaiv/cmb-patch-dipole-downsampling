@@ -1,6 +1,5 @@
 # %% Imports
 import json
-import os
 import pickle
 
 import joblib
@@ -24,9 +23,6 @@ from config import (
     reject,
 )
 
-# Fix plotting on Linux wayland
-os.environ["QT_QPA_PLATFORM"] = "xcb"
-
 # %% Load raw data for info and noise covariance calculation.
 raw_rest = mne.io.read_raw(raw_rest_cleaned_for_cov_file, preload=True)
 
@@ -47,8 +43,7 @@ _ = noise_cov.plot(info=raw_rest.info)
 
 noise_cov.save(noise_cov_file)
 
-# %%
-# %% Load data and set common parameters.
+# %% Set common parameters for inverses.
 inverse_params = {
     "info": raw_rest.info,
     "noise_cov": noise_cov,
