@@ -26,7 +26,11 @@ from config import (
     subjects_dir,
     trans_file,
 )
-from helpers import get_mean_triangle_side_length, get_subsampled_cerebellum_labels
+from helpers import (
+    check_outputs_do_not_exist,
+    get_mean_triangle_side_length,
+    get_subsampled_cerebellum_labels,
+)
 
 
 # %% Helper function to assert that bem surface triangles are not too large for the given mindist.
@@ -97,18 +101,10 @@ assert ico > ico_outer, (
     f"The inner skull (ico={ico}) should be finer than the outer surfaces "
     f"(ico_outer={ico_outer})."
 )
-if not overwrite:
-    output_files = [
-        bem_1_layer_file,
-        bem_3_layer_file,
-        forward_1_layer_file,
-        forward_3_layer_file,
-    ]
-    existing = [str(f) for f in output_files if f.exists()]
-    if existing:
-        raise FileExistsError(
-            f"Output files already exist and overwrite is False: {existing}"
-        )
+check_outputs_do_not_exist(
+    [bem_1_layer_file, bem_3_layer_file, forward_1_layer_file, forward_3_layer_file],
+    overwrite,
+)
 
 # %% Inspect BEM surfaces.
 # _ = mne.viz.plot_bem(subject, subjects_dir, brain_surfaces="white")

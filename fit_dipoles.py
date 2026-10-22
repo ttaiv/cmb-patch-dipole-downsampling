@@ -22,6 +22,9 @@ from config import (
 # Fix plotting on Linux wayland
 os.environ["QT_QPA_PLATFORM"] = "xcb"
 
+# %% Check outputs before any computation.
+helpers.check_outputs_do_not_exist([dipole_fit_results_file], overwrite)
+
 # %% Get labels for cerebellum patches.
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cb_data = pickle.load(f)
@@ -56,8 +59,7 @@ for label in cerebellum_labels:
     )
     fit_results.append(result)
 
-if overwrite or not dipole_fit_results_file.exists():
-    joblib.dump(fit_results, dipole_fit_results_file)
+joblib.dump(fit_results, dipole_fit_results_file)
 
 # Code below is for evaluating the dipole fitting results.
 

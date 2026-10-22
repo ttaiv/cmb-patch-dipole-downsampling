@@ -16,6 +16,7 @@ from config import (
     get_localization_results_file,
     get_source_estimate_file,
     methods,
+    overwrite,
 )
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"
@@ -71,6 +72,16 @@ def evaluate_source_estimate(
         "label_center": label_center,
     }
 
+
+# %% Check outputs before any computation.
+helpers.check_outputs_do_not_exist(
+    [
+        get_localization_results_file(method, src_type)
+        for method in methods
+        for src_type in ("full", "dipole")
+    ],
+    overwrite,
+)
 
 # %% Load data.
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:

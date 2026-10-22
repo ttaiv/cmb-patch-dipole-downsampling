@@ -12,6 +12,7 @@ from config import (
     cmb_dir,
     forward_3_layer_file,
     nave,
+    overwrite,
     raw_rest_cleaned_for_noise_file,
     reject,
     simulate_evoked_clean_file,
@@ -19,6 +20,12 @@ from config import (
     simulated_stc_dir,
     source_current_density,
     subject,
+)
+
+# %% Check outputs before any computation.
+# The per-patch stc files are not checked, a rerun overwrites them.
+helpers.check_outputs_do_not_exist(
+    [simulated_evoked_file, simulate_evoked_clean_file], overwrite
 )
 
 # %% Create base waveform.
@@ -117,7 +124,7 @@ for i, label in enumerate(tqdm(cerebellum_labels)):
     sim_evokeds.append(evoked_sim)
     clean_evokeds.append(evoked_clean)
 
-mne.write_evokeds(simulated_evoked_file, sim_evokeds)
-mne.write_evokeds(simulate_evoked_clean_file, clean_evokeds)
+mne.write_evokeds(simulated_evoked_file, sim_evokeds, overwrite=overwrite)
+mne.write_evokeds(simulate_evoked_clean_file, clean_evokeds, overwrite=overwrite)
 
 # %%

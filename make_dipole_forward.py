@@ -15,6 +15,9 @@ from config import (
     trans_file,
 )
 
+# %% Check outputs before any computation.
+helpers.check_outputs_do_not_exist([forward_dipole_file], overwrite)
+
 # %% Load the source space to use as a template.
 # Take it from the forward used in the dipole fit: its source space is in head
 # coordinates like the fitted dipole moments
