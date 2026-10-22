@@ -9,7 +9,7 @@ _base_dir = Path("/m/nbe/project/cerebmeg/data/dipole_validation")
 subjects_dir = _base_dir / "freesurfer"
 cmb_dir = Path("/u/69/taivait1/unix/cmb_data")
 # SUBJECT environment variable overrides the default
-subject = os.environ.get("SUBJECT", "sub-s01y1")
+subject = os.environ.get("SUBJECT", "sub-s02y2")
 
 _meg_dir = _base_dir / "megdata" / subject
 raw_rest_file = (
