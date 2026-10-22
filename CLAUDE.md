@@ -22,17 +22,18 @@ Top-level scripts are run in order for the subject set in `config.py`; each read
 
 1. `make_subject_dirs.py` – creates the subject-specific output directories (derived from the output paths in `config.py`).
 2. `fit_ica.py` – 1 Hz high-pass + notch, fits extended-infomax ICA on the resting-state MEG and saves it without exclusions (`ica_file`), plus an HTML report (`ica_report_file`) with automatically detected EOG/ECG candidate components (jaw EMG channel `EMG064` as ECG proxy).
-3. `preprocess_meg.py` – applies the ICA + filtering to the resting-state MEG, splits it into two halves (one half → noise covariance, other half → noise added to simulations), saves the data rank (and excluded ICA components) to JSON.
-4. `create_source_space.py` – cortex (`oct6`) + dense cerebellum source space via `cmb`.
-5. `make_forward_solutions.py` – one-layer (inverse) and three-layer (simulation ground truth) BEM forwards.
-6. `fit_dipoles.py` – for each cerebellar patch, activate it in the one-layer magnetometer forward and fit a position-restricted dipole (`dipole.activate_patch_and_fit_dipole_with_pos_restriction`); saves a list of `PosRestrictedDipoleFitResult` with joblib.
-7. `make_dipole_forward.py` – `helpers.convert_to_dipole_source_space` replaces the cerebellum source space with one source per fitted dipole (vertex = dipole location, normal = dipole moment), then builds its forward.
-8. `make_inverse_operators.py` – inverse operators for the full and dipole forwards with area-scaled source priors (`source_cov`).
-9. `simulate_stc_and_evoked.py` – per-patch ground truth with the three-layer forward (amplitude = vertex area × current density), plus averaged resting-state noise epochs.
-10. `calculate_snr.py` – SNR per simulated patch (not in README list; run after step 9).
-11. `source_estimate.py` – apply both inverses with every method in `config.methods`, crop to peak, save as h5.
-12. `make_result_df.py` – peak-vertex distance to patch center/surface → one parquet per method and source space.
-13. `analyze_results.py` – plots and statistics for one subject (outputs in `plots/`, which is not split by subject).
+3. `pick_ica_components.py` – manual, interactive, one subject at a time (not for `run_pipeline.sh`): refilters the raw like `fit_ica.py`, pre-marks the auto-detected EOG/ECG candidates, opens the report and `ica.plot_sources` (blocking) to toggle components, then the hand-edited `ica.labels_` cell must cover exactly `ica.exclude` (raises otherwise) before saving to `ica_with_exclude_file` (`<subject>_excluded_ica.fif`).
+4. `preprocess_meg.py` – applies the reviewed ICA (`ica_with_exclude_file`) + filtering to the resting-state MEG, splits it into two halves (one half → noise covariance, other half → noise added to simulations), saves the data rank (and excluded ICA components) to JSON.
+5. `create_source_space.py` – cortex (`oct6`) + dense cerebellum source space via `cmb`.
+6. `make_forward_solutions.py` – one-layer (inverse) and three-layer (simulation ground truth) BEM forwards.
+7. `fit_dipoles.py` – for each cerebellar patch, activate it in the one-layer magnetometer forward and fit a position-restricted dipole (`dipole.activate_patch_and_fit_dipole_with_pos_restriction`); saves a list of `PosRestrictedDipoleFitResult` with joblib.
+8. `make_dipole_forward.py` – `helpers.convert_to_dipole_source_space` replaces the cerebellum source space with one source per fitted dipole (vertex = dipole location, normal = dipole moment), then builds its forward.
+9. `make_inverse_operators.py` – inverse operators for the full and dipole forwards with area-scaled source priors (`source_cov`).
+10. `simulate_stc_and_evoked.py` – per-patch ground truth with the three-layer forward (amplitude = vertex area × current density), plus averaged resting-state noise epochs.
+11. `calculate_snr.py` – SNR per simulated patch (not in README list; run after step 10).
+12. `source_estimate.py` – apply both inverses with every method in `config.methods`, crop to peak, save as h5.
+13. `make_result_df.py` – peak-vertex distance to patch center/surface → one parquet per method and source space.
+14. `analyze_results.py` – plots and statistics for one subject (outputs in `plots/`, which is not split by subject).
 
 `helpers.py` and `dipole.py` are the shared libraries; everything else is a pipeline script.
 
@@ -41,7 +42,7 @@ Top-level scripts are run in order for the subject set in `config.py`; each read
 - `config.py` is the single source of parameters and all input/output paths. Data lives outside the repo under `/m/nbe/project/cerebmeg/data/dipole_validation` (and `cmb_dir` for CMB atlas data, loaded as the pickled `cerebellum_geo`). Add new outputs to `config.py` rather than hard-coding paths; outputs that vary per inverse method or source space (`"full"` / `"dipole"`) are path functions there (`get_source_estimate_file`, `get_localization_results_file`). `overwrite = False` guards most writes.
 - Output layout is `<base>/<stage>/<subject>/...` for every stage (`src`, `meg_processed`, `forward`, `dipole_fit`, `inverse`, `simulation`, `results`), and file names also carry the subject. Scripts don't create these directories (except `source_estimate.py`), so run `make_subject_dirs.py` first for a new subject. Inputs (`megdata/<subject>/`, `freesurfer/<subject>/`) are not created by the pipeline.
 - Per-subject inputs: `megdata/<subject>/` holds only `<subject>_ses-01_coreg-transfile.fif` and the raw `<subject>_ses-01_task-restEO_run-01_proc-tsssmctrans_meg.fif` (306 MEG + EOG), for all 10 subjects. `create_source_space.py` writes the `cmb` segmentation and cerebellar mesh into `freesurfer/<subject>/mri` and `surf`.
-- Manual per-subject step: the ICA EOG/ECG candidate components in the `fit_ica.py` report must be reviewed and the components to exclude chosen before running `preprocess_meg.py` (the saved ICA has no exclusions set).
+- Manual per-subject step: after `fit_ica.py`, run `pick_ica_components.py` interactively to choose and label the EOG/ECG components to exclude (`ica_file` has no exclusions; `preprocess_meg.py` reads `ica_with_exclude_file`). The jaw EMG channel `EMG064` is only an ECG proxy, so ECG candidates need checking by eye.
 - Source spaces are always `[cortex, cerebellum]`: index 0 is cortex, index 1 is cerebellum. Forward/stc rows are cortex sources followed by cerebellum sources, so cerebellum rows start at `fwd["src"][0]["nuse"]`.
 - Patch order vs. source order: the per-patch lists (cerebellum labels, dipole fit results, simulated evokeds, `patch_{i}` files) are in patch/label order, but MNE sorts source-space vertices by vertex number. Anything per-patch mapped onto the dipole forward must be reordered with `np.argsort(dipole_cerebellum_idx)` (see `make_inverse_operators.py`). Getting this wrong silently mismatches areas/priors to sources.
 - `mindist` in the forward drops cerebellar sources near the inner skull (61 of ~100k for `sub-s02y2`, no patch emptied). If a patch loses all its sources for a new subject, the patch-restricted fit returns `None` and later steps break; check sources per patch after making the forward.
