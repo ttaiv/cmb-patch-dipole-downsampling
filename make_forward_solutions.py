@@ -1,10 +1,15 @@
 # %% Imports
+import pickle
+
 import mne
+import numpy as np
 from mne.io.constants import FIFF
 
 from config import (
     bem_1_layer_file,
     bem_3_layer_file,
+    cerebellum_subsampling,
+    cmb_dir,
     conductivity_one_layer,
     conductivity_three_layer,
     forward_1_layer_file,
@@ -18,7 +23,7 @@ from config import (
     subjects_dir,
     trans_file,
 )
-from helpers import get_mean_triangle_side_length
+from helpers import get_mean_triangle_side_length, get_subsampled_cerebellum_labels
 
 
 # %% Helper function to assert that bem surface triangles are not too large for the given mindist.
@@ -39,6 +44,39 @@ def assert_inner_skull_resolution(
         )
 
 
+# %% Helper function to assert that cerebellar patches keep enough sources after mindist.
+def assert_patches_keep_sources(
+    fwd: mne.Forward,
+    original_src: mne.SourceSpaces,
+    labels: list[mne.Label],
+    min_fraction: float = 0.5,
+) -> None:
+    """Check that each cerebellar patch keeps enough sources after mindist."""
+    vertno_before = original_src[1]["vertno"]
+    vertno_after = fwd["src"][1]["vertno"]
+    worst_fraction = 1.0
+    failing = []
+    for i, label in enumerate(labels):
+        # Number of the patch's sources before and after mindist.
+        n_before = np.isin(vertno_before, label.vertices).sum()
+        n_after = np.isin(vertno_after, label.vertices).sum()
+        fraction = n_after / n_before
+        worst_fraction = min(worst_fraction, fraction)
+        if n_after == 0 or fraction < min_fraction:
+            failing.append(f"{i}: {n_after}/{n_before}")
+
+    print(
+        f"mindist dropped {len(vertno_before) - len(vertno_after)} cerebellar "
+        f"sources; worst patch keeps {worst_fraction:.0%} of its sources."
+    )
+    if len(failing) > 0:
+        details = ", ".join(failing)
+        raise ValueError(
+            f"{len(failing)} cerebellar patches keep fewer than {min_fraction:.0%} "
+            f"of their sources after mindist ({details}). Consider decreasing mindist."
+        )
+
+
 # %% Inspect BEM surfaces.
 # _ = mne.viz.plot_bem(subject, subjects_dir, brain_surfaces="white")
 
@@ -48,13 +86,22 @@ bem_model_params = {
     "ico": ico,
     "subjects_dir": subjects_dir,
 }
+original_src = mne.read_source_spaces(src_file)
 forward_params = {
     "info": mne.io.read_info(raw_rest_cleaned_for_cov_file),
     "trans": trans_file,
-    "src": mne.read_source_spaces(src_file),
+    "src": original_src,
     "mindist": mindist,
     "n_jobs": 4,
 }
+
+# Cerebellar patch labels for checking sources dropped by mindist.
+with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
+    cb_data = pickle.load(f)
+cerebellum_labels = get_subsampled_cerebellum_labels(
+    cb_data, subsampling=cerebellum_subsampling, set_hemi_cerebellum=False
+)
+del cb_data  # free memory
 
 # %% Make one layer forward.
 bem_1_layer = mne.make_bem_solution(
@@ -64,6 +111,8 @@ assert_inner_skull_resolution(bem_1_layer, mindist)
 mne.write_bem_solution(bem_1_layer_file, bem_1_layer, overwrite=overwrite)
 
 forward_1_layer = mne.make_forward_solution(bem=bem_1_layer, **forward_params)
+assert isinstance(forward_1_layer, mne.Forward)
+assert_patches_keep_sources(forward_1_layer, original_src, cerebellum_labels)
 mne.write_forward_solution(forward_1_layer_file, forward_1_layer, overwrite=overwrite)
 
 # %% Make three layer forward.
@@ -71,10 +120,11 @@ bem_3_layer = mne.make_bem_solution(
     surfs=mne.make_bem_model(conductivity=conductivity_three_layer, **bem_model_params)
 )
 assert_inner_skull_resolution(bem_3_layer, mindist)
-
 mne.write_bem_solution(bem_3_layer_file, bem_3_layer, overwrite=overwrite)
 
 forward_3_layer = mne.make_forward_solution(bem=bem_3_layer, **forward_params)
+assert isinstance(forward_3_layer, mne.Forward)
+assert_patches_keep_sources(forward_3_layer, original_src, cerebellum_labels)
 mne.write_forward_solution(forward_3_layer_file, forward_3_layer, overwrite=overwrite)
 
 # %%
