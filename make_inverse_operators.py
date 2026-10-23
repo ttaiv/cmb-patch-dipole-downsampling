@@ -1,6 +1,5 @@
 # %% Imports
 import json
-import os
 import pickle
 
 import joblib
@@ -20,12 +19,15 @@ from config import (
     inverse_dipole_file,
     loose,
     noise_cov_file,
+    overwrite,
     raw_rest_cleaned_for_cov_file,
     reject,
 )
 
-# Fix plotting on Linux wayland
-os.environ["QT_QPA_PLATFORM"] = "xcb"
+# %% Check outputs before any computation.
+helpers.check_outputs_do_not_exist(
+    [noise_cov_file, inverse_dense_cerebellum_file, inverse_dipole_file], overwrite
+)
 
 # %% Load raw data for info and noise covariance calculation.
 raw_rest = mne.io.read_raw(raw_rest_cleaned_for_cov_file, preload=True)
@@ -45,10 +47,9 @@ noise_cov = mne.compute_raw_covariance(
 assert isinstance(noise_cov, mne.Covariance)
 _ = noise_cov.plot(info=raw_rest.info)
 
-noise_cov.save(noise_cov_file)
+noise_cov.save(noise_cov_file, overwrite=overwrite)
 
-# %%
-# %% Load data and set common parameters.
+# %% Set common parameters for inverses.
 inverse_params = {
     "info": raw_rest.info,
     "noise_cov": noise_cov,
@@ -68,7 +69,9 @@ inv_op_full = mne.minimum_norm.make_inverse_operator(
     forward=forward_full_src, **inverse_params, source_cov=areas_full
 )
 
-mne.minimum_norm.write_inverse_operator(inverse_dense_cerebellum_file, inv_op_full)
+mne.minimum_norm.write_inverse_operator(
+    inverse_dense_cerebellum_file, inv_op_full, overwrite=overwrite
+)
 
 # %% Make inverse operator for the dipole cerebellum source space.
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
@@ -102,4 +105,6 @@ areas_dipole = np.concatenate([areas_cortex, areas_dipole_cerebellum])
 inv_op_dipole = mne.minimum_norm.make_inverse_operator(
     forward=forward_dipole_src, **inverse_params, source_cov=areas_dipole
 )
-mne.minimum_norm.write_inverse_operator(inverse_dipole_file, inv_op_dipole)
+mne.minimum_norm.write_inverse_operator(
+    inverse_dipole_file, inv_op_dipole, overwrite=overwrite
+)

@@ -1,5 +1,7 @@
 import warnings
+from collections.abc import Iterable
 from copy import deepcopy
+from pathlib import Path
 from typing import Literal
 
 import cmb
@@ -776,3 +778,33 @@ def patch_values_to_surface(
     return cmb.visualization.morph_cerebellum_data(
         source_values, fwd_cerebellum_src, cerebellum_geo, cerebellum_subsampling
     )
+
+
+def check_outputs_do_not_exist(
+    output_files: Iterable[Path], overwrite: bool, n_shown: int = 5
+) -> None:
+    """Raise if any output file already exists and overwrite is False.
+
+    Call this before any computation, so that a rerun fails immediately instead of
+    only when the results are written.
+
+    Parameters
+    ----------
+    output_files : Iterable[Path]
+        The files the script writes.
+    overwrite : bool
+        If True, existing files are allowed and nothing is checked.
+    n_shown : int, optional
+        How many of the existing files to list in the error message. Default is 5.
+    """
+    if overwrite:
+        return
+    existing = [str(f) for f in output_files if Path(f).exists()]
+    if existing:
+        shown = existing[:n_shown]
+        if len(existing) > n_shown:
+            shown.append(f"... and {len(existing) - n_shown} more")
+        raise FileExistsError(
+            f"{len(existing)} output files already exist and overwrite is False: "
+            f"{shown}"
+        )

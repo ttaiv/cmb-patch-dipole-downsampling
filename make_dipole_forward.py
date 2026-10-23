@@ -1,6 +1,4 @@
-# %% Imports
-import os
-
+# %% Import
 import joblib
 import mne
 import numpy as np
@@ -9,20 +7,21 @@ import helpers
 from config import (
     bem_1_layer_file,
     dipole_fit_results_file,
+    forward_1_layer_file,
     forward_dipole_file,
     mindist,
     overwrite,
     raw_rest_cleaned_for_cov_file,  # could also be the for noise file, just need info
-    src_file,
-    subjects_dir,
     trans_file,
 )
 
-# Fix plotting on Linux wayland
-os.environ["QT_QPA_PLATFORM"] = "xcb"
+# %% Check outputs before any computation.
+helpers.check_outputs_do_not_exist([forward_dipole_file], overwrite)
 
 # %% Load the source space to use as a template.
-src_template = mne.read_source_spaces(src_file)
+# Take it from the forward used in the dipole fit: its source space is in head
+# coordinates like the fitted dipole moments
+src_template = mne.read_forward_solution(forward_1_layer_file)["src"]
 
 # %% Load dipole fit results.
 dipole_fit_results = joblib.load(dipole_fit_results_file)
@@ -50,9 +49,6 @@ print("-------Cerebellum stats-------")
 helpers.print_stats_for_source_space(src_dipole[1])  # pyright: ignore[reportArgumentType]
 
 
-# %% Plot the source space.
-src_dipole.plot(subjects_dir=subjects_dir)
-
 # %% Make a forward solution for the dipole source space.
 info = mne.io.read_info(raw_rest_cleaned_for_cov_file)
 
@@ -66,3 +62,5 @@ fwd = mne.make_forward_solution(
     n_jobs=4,
 )
 mne.write_forward_solution(forward_dipole_file, fwd, overwrite=overwrite)
+
+# %%
