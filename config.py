@@ -119,10 +119,26 @@ def get_source_estimate_file(
 
 
 def get_localization_results_file(
-    method: str, src_type: Literal["full", "dipole"]
+    method: str, src_type: Literal["full", "dipole"], subject: str = subject
 ) -> Path:
-    """Localization results of all patches for an inverse method and source space."""
-    return _results_dir / f"{subject}_localization_results_{method}_{src_type}.parquet"
+    """Localization results of all patches for an inverse method and source space.
+
+    The subject defaults to the one set above; pass it to get another subject's file.
+    """
+    return (
+        _base_dir
+        / "results"
+        / subject
+        / f"{subject}_localization_results_{method}_{src_type}.parquet"
+    )
+
+
+# All subjects listed in subjects.txt
+subjects_file = Path(__file__).parent / "subjects.txt"
+# Localization results of all subjects, methods and source spaces in one file.
+merged_localization_results_file = (
+    _base_dir / "results" / "all_subjects_localization_results.parquet"
+)
 
 
 overwrite = False
