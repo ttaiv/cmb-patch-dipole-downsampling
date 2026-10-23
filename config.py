@@ -135,10 +135,16 @@ def get_localization_results_file(
 
 # All subjects listed in subjects.txt
 subjects_file = Path(__file__).parent / "subjects.txt"
+# Subjects left out of the group analysis. sub-s01y1 localizes badly (dSPM error ~47 mm,
+# peaks collapse to a few vertices); check its coregistration and noise covariance
+# before including it again.
+excluded_subjects = ["sub-s01y1"]
 # Localization results of all subjects, methods and source spaces in one file.
 merged_localization_results_file = (
     _base_dir / "results" / "all_subjects_localization_results.parquet"
 )
+# Figures of the group analysis.
+group_plots_dir = Path(__file__).parent / "plots" / "group"
 
 
 overwrite = False

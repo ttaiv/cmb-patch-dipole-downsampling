@@ -44,3 +44,6 @@ print(
     f"Saved {len(results_df)} rows ({len(subjects)} subjects, {len(methods)} methods, "
     f"2 source spaces) to {merged_localization_results_file}"
 )
+
+# %%
+results_df
