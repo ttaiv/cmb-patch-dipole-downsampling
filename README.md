@@ -13,6 +13,8 @@
 11. `source_estimate.py` - Estimate source time courses from simulated data with the normal one-layer and patch-dipole forward solutions.
 12. `make_result_df.py` - Create a dataframe with the results of the source estimation (compute distance between estimated peak and patch center).
 13. `analyze_results.py` - Analyze the results of the source estimation.
+14. `merge_subject_results.py` - Merge the results of all subjects in `subjects.txt` into one file (run after every subject has finished step 12).
+15. `analyze_merged_results.py` - Summarize and visualize the results of all subjects (figures in `plots/group/`). Subjects in `excluded_subjects` in `config.py` are left out.
 
 # Running for several subjects
 
