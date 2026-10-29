@@ -88,6 +88,10 @@ print(
     f"{subject}: {len(patches)} patches, radius {radius} mm, spacing {seed_spacing} mm"
 )
 print(f"Surface covered: {area[covered].sum() / total_area:.1%}")
+print(
+    f"Sources in patches: {covered.sum()} of {len(vertno)} "
+    f"({covered.sum() / len(vertno):.1%}), {patch_sizes.sum()} counting overlaps"
+)
 print(f"Covered area in >1 patch: {area[counts > 1].sum() / area[covered].sum():.1%}")
 print(f"Max patches per vertex: {counts.max()}")
 print(
