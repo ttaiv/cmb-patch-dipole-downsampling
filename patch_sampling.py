@@ -1,77 +1,68 @@
-import os
-
 import mne
 import numpy as np
+from mne.io.constants import FIFF
+from mne.surface import mesh_dist
+from scipy.sparse import csr_array
+from scipy.sparse.csgraph import dijkstra
+from tqdm import tqdm
 
 
-class PoissonDiscPatches:
-    def __init__(
-        self,
-        subject,
-        src,
-        num_patches=[1500, 700],
-        subjects_dir=None,
-        radius=5,
-        seed_spacing=5,
-    ):
+def sample_patches(
+    subject,
+    src_cb,
+    num_patches,
+    radius=5,
+    seed_spacing=5,
+    random_seed=11,
+):
+    """Sample circular cerebellar patches with Poisson disc sampled centers.
 
-        if subjects_dir is None:
-            subjects_dir = os.environ.get("SUBJECTS_DIR")
+    src_cb is the cerebellum source space dict with geodesic distances in "dist"
+    (see compute_geodesic_distances). radius and seed_spacing are in mm. Returns
+    one label per patch, named by its center vertex.
+    """
 
-        self.subject = subject
-        self.subjects_dir = subjects_dir
+    # distances beyond dist_limit are not stored, so they would be missed silently
+    assert src_cb["dist_limit"][0] >= max(radius, seed_spacing) / 1000, (
+        f"dist_limit {src_cb['dist_limit'][0] * 1000:.1f} mm is smaller than "
+        f"radius {radius} mm or seed spacing {seed_spacing} mm"
+    )
 
-        # get random seed from subject ID
-        id = subject[5:7]
-        if id[0] == "0":
-            id = id[1]
+    # sample source space to get seed vertices for patches
+    print(
+        f"{subject}: Sampling {num_patches} cerebellar patches with {radius}-mm "
+        f"radius and {seed_spacing}-mm seed spacing."
+    )
+    seed_vertno = sample_sources(
+        src_cb,
+        num_samples=num_patches,
+        random_seed=random_seed,
+        spacing=seed_spacing,
+    )
 
-        # sample source space to get seed vertices for patches
-        seed_vertno = []
-        print(
-            f"{subject}: Sampling {num_patches[0]} cortical and {num_patches[1]} cerebellar patches with {radius}-mm radius and {seed_spacing}-mm seed spacing."
-        )
-        for i in range(2):
-            seed_vertno.append(
-                sample_sources(
-                    src[i],
-                    num_samples=num_patches[i],
-                    random_seed=int(id),
-                    spacing=seed_spacing,
-                )
+    # construct patches
+    coord_frame = {FIFF.FIFFV_COORD_HEAD: "head", FIFF.FIFFV_COORD_MRI: "mri"}[ 
+        int(src_cb["coord_frame"])
+    ]
+    patches = []
+    for center_vertex in seed_vertno:
+        vertices = get_neighbors_within_radius(center_vertex, radius, src_cb["dist"])
+        vertices = np.sort(vertices)
+        pos = src_cb["rr"][vertices]
+        values = np.ones(len(vertices))
+        patches.append(
+            mne.Label(
+                vertices,
+                pos,
+                values,
+                hemi="rh",  # cerebellum is the second source space, as CMB labels
+                name=str(center_vertex),
+                comment=f"coord frame: {coord_frame}",
+                subject=subject,
             )
+        )
 
-        # construct patches
-        cortex, cerebellum = [], []
-        patches = [cortex, cerebellum]
-        cog = []  # center-of-gravity of each patch
-        hemi_id = ["lh", "rh"]
-
-        for i in range(2):
-            for center_vertex in seed_vertno[i]:
-                vertices = get_neighbors_within_radius(
-                    center_vertex, radius, src[i]["dist"]
-                )
-                vertices = np.sort(vertices)
-                pos = src[i]["rr"][vertices]
-                values = np.ones(len(vertices))
-                patches[i].append(
-                    mne.Label(
-                        vertices,
-                        pos,
-                        values,
-                        hemi=hemi_id[i],
-                        name=str(center_vertex),
-                        comment="coord frame: mri",
-                        subject=self.subject,
-                    )
-                )
-                cog.append(src[i]["rr"][center_vertex])
-
-        self.cortex = cortex
-        self.cerebellum = cerebellum
-        self.full = self.cortex + self.cerebellum
-        self.cog = np.array(cog)
+    return patches
 
 
 def sample_sources(
@@ -115,7 +106,15 @@ def sample_sources(
                 return True
 
     # perform sampling
+    max_candidates = 100 * N  # stop if the samples don't fit with this spacing
+    n_candidates = 0
     while len(samples) < num_samples:
+        if n_candidates == max_candidates:
+            raise RuntimeError(
+                f"Only {len(samples)} of {num_samples} samples fit after "
+                f"{max_candidates} candidates. Decrease num_samples or spacing."
+            )
+        n_candidates += 1
         c_sub = rng.integers(0, N)  # new vertex candidate on subsampled surface
         c_full = vertno[c_sub]  # index on full surface
         if test_sample(c_full):
@@ -134,3 +133,27 @@ def get_neighbors_within_radius(center_vertex, radius, dist_matrix):
     neighbors_indices = np.append(neighbors_indices, center_vertex)
 
     return neighbors_indices
+
+
+def compute_geodesic_distances(src_space, dist_limit):
+    """Sparse geodesic distances (m) between used sources, like MNE's src["dist"].
+
+    Same result as mne.add_source_space_distances, but without its dense
+    (nuse, nuse) array, which does not fit in memory for the dense cerebellum.
+    Indexed by vertex number with shape (np, np). Zero distances (the diagonal) and
+    distances beyond dist_limit (m) are not stored.
+    """
+    adjacency = mesh_dist(src_space["tris"], src_space["rr"])
+    vertno = src_space["vertno"]
+    rows, cols, vals = [], [], []
+    for chunk in tqdm(np.array_split(np.arange(len(vertno)), 400)):
+        d = dijkstra(adjacency, indices=vertno[chunk], limit=dist_limit)[:, vertno]
+        d[~np.isfinite(d)] = 0
+        r, c = np.nonzero(d)
+        rows.append(vertno[chunk][r])
+        cols.append(vertno[c])
+        vals.append(d[r, c].astype(np.float32))
+    return csr_array(
+        (np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))),
+        shape=(src_space["np"], src_space["np"]),
+    )
