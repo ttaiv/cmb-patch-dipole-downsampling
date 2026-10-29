@@ -1,5 +1,4 @@
 import os
-import os.path as op
 
 import mne
 import numpy as np
@@ -93,6 +92,10 @@ def sample_sources(
 
     # function that determines whether to accept a sample vertex
     def test_sample(vertex):
+
+        # reject vertices already sampled (distance to self is not stored in dist)
+        if vertex in samples:
+            return False
 
         # random sampling accepts all candidates
         if method == "random":
