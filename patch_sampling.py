@@ -9,10 +9,9 @@ class PoissonDiscPatches:
     def __init__(
         self,
         subject,
-        dense=False,
+        src,
         num_patches=[1500, 700],
         subjects_dir=None,
-        src=None,
         radius=5,
         seed_spacing=5,
     ):
@@ -29,14 +28,6 @@ class PoissonDiscPatches:
             id = id[1]
 
         # sample source space to get seed vertices for patches
-        if src is None:
-            src_name = "sparse_surface-src.fif"
-            if dense:
-                src_name = "dense_surface-src.fif"
-            src = mne.read_source_spaces(
-                op.join(subjects_dir, "../forward", subject, src_name), verbose="ERROR"
-            )
-
         seed_vertno = []
         print(
             f"{subject}: Sampling {num_patches[0]} cortical and {num_patches[1]} cerebellar patches with {radius}-mm radius and {seed_spacing}-mm seed spacing."
