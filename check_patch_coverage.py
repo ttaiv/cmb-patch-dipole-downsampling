@@ -12,7 +12,12 @@ from scipy.sparse.csgraph import dijkstra
 from tqdm import tqdm
 
 import helpers
-from config import cerebellum_subsampling, cmb_dir, src_file, subject
+from config import (
+    cerebellum_subsampling,
+    cmb_dir,
+    forward_1_layer_file,
+    subject,
+)
 from patch_sampling import get_neighbors_within_radius, sample_sources
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"  # compatibility with Linux wayland
@@ -21,11 +26,11 @@ os.environ["QT_QPA_PLATFORM"] = "xcb"  # compatibility with Linux wayland
 # %% Patch parameters (mm), as in patch_sampling.py
 radius = 5
 seed_spacing = 5
-n_patches = 500
+n_patches = 700
 random_seed = int(subject[5:7])  # same seed rule as PoissonDiscPatches
 
 # %% Load cerebellum source space.
-src = mne.read_source_spaces(src_file, verbose="ERROR")
+src = mne.read_forward_solution(forward_1_layer_file, verbose=False)["src"]
 cb = src[1]
 vertno = cb["vertno"]
 
