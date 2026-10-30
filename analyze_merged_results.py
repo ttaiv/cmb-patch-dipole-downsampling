@@ -1,6 +1,7 @@
 # %% Imports
 import os
 import pickle
+import warnings
 
 import cmb
 import matplotlib
@@ -9,13 +10,13 @@ import pandas as pd
 from scipy.stats import wilcoxon
 
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     excluded_subjects,
     group_plots_dir,
     merged_localization_results_file,
     methods,
     overwrite,
+    simulation_cerebellum_subsampling,
 )
 
 # Interactive windows unless a backend is set (e.g. MPLBACKEND=Agg for headless runs).
@@ -261,10 +262,26 @@ save_fig(fig, "cortex_peaks")
 plt.show()
 
 # %% Median per-patch difference by lobule, pooled over subjects
-patches_df = results_df.drop_duplicates("patch_idx").sort_values("patch_idx")
-# Lobules in patch order, with the number of patches in each.
-patches_per_lobule = patches_df["lobule"].value_counts(sort=False)
-lobule_order = patches_df["lobule"].unique()
+with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
+    cerebellum_geo = pickle.load(f)
+
+# Patches of every subject (the Poisson patches differ between subjects).
+patches_df = results_df.drop_duplicates(["subject", "patch_idx"])
+# Mean number of patches per subject in each lobule.
+patches_per_lobule = patches_df["lobule"].value_counts() / len(subjects)
+# Lobules in CMB patch order.
+cmb_lobules = pd.Series(
+    [
+        label.name
+        for label in cerebellum_geo["dw_data"][
+            f"labels {simulation_cerebellum_subsampling}"
+        ]
+    ]
+).str.replace(r"-\d+$", "", regex=True)
+lobule_order = [
+    lobule for lobule in cmb_lobules.unique() if lobule in patches_per_lobule.index
+]
+assert len(lobule_order) == len(patches_per_lobule), "Unknown lobule in results."
 
 fig, axes = plt.subplots(
     1, len(methods), figsize=(5 * len(methods), 9), sharey=True, squeeze=False
@@ -286,38 +303,51 @@ for ax, method in zip(axes[0], methods):
     ax.set_title(method)
     ax.set_xlabel("Median patch-dipole − full (mm)")
 axes[0, 0].set_yticks(
-    y, [f"{lobule} ({patches_per_lobule[lobule]})" for lobule in lobule_order]
+    y, [f"{lobule} ({patches_per_lobule[lobule]:.0f})" for lobule in lobule_order]
 )
 axes[0, 0].invert_yaxis()
 fig.tight_layout()
 save_fig(fig, "lobule_difference")
 plt.show()
 
-# %% Across-subject median per patch on the cerebellar flatmap
-with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
-    cerebellum_geo = pickle.load(f)
-
-# The patches split the dense cerebellar mesh, so each mesh vertex gets the value of
-# the patch it belongs to.
-patch_vertices = patches_df.set_index("patch_idx")["patch_vertices"]
-all_patch_vertices = np.concatenate(patch_vertices.to_list())
-n_vertices = len(all_patch_vertices)
-assert len(np.unique(all_patch_vertices)) == n_vertices == all_patch_vertices.max() + 1
+# %% Across-subject median on the cerebellar flatmap
+# The subject meshes share the vertex numbering of the dense atlas mesh. Each
+# subject's patch values are spread to the vertices of the patches (mean where
+# patches overlap, NaN where there is no patch), then the median over subjects is
+# taken for each vertex. For the CMB patches, which split the mesh and are the same
+# for every subject, this is the median over subjects of each patch.
+n_vertices = len(
+    cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_verts"]
+)
+patch_vertices = patches_df.set_index(["subject", "patch_idx"])["patch_vertices"]
 
 
 def patch_values_to_flatmap_data(values: pd.Series) -> np.ndarray:
-    """Spread per-patch values (indexed by patch_idx) to the dense mesh vertices."""
-    data = np.empty(n_vertices)
-    for patch_idx, vertices in patch_vertices.items():
-        data[vertices] = values[patch_idx]
-    return data
+    """Median over subjects of per-patch values (indexed by subject and patch_idx)."""
+    subject_data = []
+    for subject, subject_values in values.groupby(level="subject"):
+        value_sum = np.zeros(n_vertices)
+        n_patches = np.zeros(n_vertices)
+        for (_, patch_idx), value in subject_values.items():
+            vertices = patch_vertices[(subject, patch_idx)]
+            value_sum[vertices] += value
+            n_patches[vertices] += 1
+        with np.errstate(invalid="ignore"):  # 0 / 0 = NaN where there is no patch
+            subject_data.append(value_sum / n_patches)
+    with warnings.catch_warnings():  # vertices without a patch in any subject
+        warnings.simplefilter("ignore", RuntimeWarning)
+        return np.nanmedian(subject_data, axis=0)
 
 
-patch_medians = paired_df.groupby(["method", "patch_idx"], observed=True)[
-    ["full", "dipole", "diff_mm"]
-].median()
+patch_values = paired_df.set_index(["method", "subject", "patch_idx"])
+flatmap_data = {
+    (method, column): patch_values_to_flatmap_data(patch_values.loc[method, column])
+    for method in methods
+    for column in ("full", "dipole", "diff_mm")
+}
 # Symmetric color limits for the differences, shared by the methods.
-diff_lim = np.ceil(np.percentile(np.abs(patch_medians["diff_mm"]), 95))
+all_diffs = np.concatenate([flatmap_data[(method, "diff_mm")] for method in methods])
+diff_lim = np.ceil(np.nanpercentile(np.abs(all_diffs), 95))
 
 flatmaps = [
     ("full", "viridis", (0, 30), f"{x_label}, {src_type_labels['full']}"),
@@ -328,8 +358,8 @@ for method in methods:
     for column, cmap, clim, title in flatmaps:
         fig = cmb.visualization.plot_flatmap(
             cerebellum_geo,
-            patch_values_to_flatmap_data(patch_medians.loc[method, column]),
-            cerebellum_subsampling,
+            flatmap_data[(method, column)],
+            simulation_cerebellum_subsampling,
             cmap=cmap,
             clim=clim,
             show=False,

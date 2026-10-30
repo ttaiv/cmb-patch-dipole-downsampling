@@ -1,6 +1,4 @@
 # %% Imports
-import pickle
-
 import matplotlib.pyplot as plt
 import mne
 import numpy as np
@@ -8,16 +6,18 @@ from tqdm import tqdm
 
 import helpers
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     forward_3_layer_file,
     nave,
     overwrite,
+    patch_set,
     raw_rest_cleaned_for_noise_file,
     reject,
     simulate_evoked_clean_file,
     simulated_evoked_file,
     simulated_stc_dir,
+    simulation_cerebellum_subsampling,
+    simulation_patches_file,
     source_current_density,
     subject,
 )
@@ -67,13 +67,11 @@ assert fwd_3_layer.ch_names == noise_epochs.ch_names
 
 cerebellum_areas = helpers.calculate_source_areas(fwd_3_layer["src"][1])
 
-with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
-    cerebellum_geo = pickle.load(f)
-
-cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
-    cerebellum_geo, cerebellum_subsampling, set_hemi_cerebellum=False, copy_labels=True
+# Patches to simulate, set by patch_set in config.py, on the dense cerebellum.
+cerebellum_labels = helpers.load_simulation_patches(
+    patch_set, cmb_dir, simulation_cerebellum_subsampling, simulation_patches_file
 )
-del cerebellum_geo  # Free memory
+print(f"Simulating {len(cerebellum_labels)} {patch_set} patches.")
 
 # %% Simulate stc and evoked responses.
 rng = np.random.default_rng(seed=11)

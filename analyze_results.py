@@ -12,14 +12,17 @@ import pyvista as pv
 
 import helpers
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     forward_1_layer_file,
     forward_3_layer_file,
     get_localization_results_file,
     get_source_estimate_file,
+    inverse_cerebellum_subsampling,
     methods,
+    patch_set,
     simulated_stc_dir,
+    simulation_cerebellum_subsampling,
+    simulation_patches_file,
     subject,
 )
 
@@ -145,8 +148,10 @@ plt.show()
 # %% Plot localization error on the cerebellum surface.
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
-fwd_full = mne.read_forward_solution(forward_1_layer_file)
-cb_fwd_src = fwd_full["src"][1]
+# The values are per simulated patch, whose vertices index the simulation (dense)
+# cerebellum, so they are shown on the ground truth source space.
+fwd_gt = mne.read_forward_solution(forward_3_layer_file)
+cb_fwd_src = fwd_gt["src"][1]
 
 
 # %%
@@ -166,7 +171,7 @@ for method in methods:
         fig = cmb.visualization.plot_flatmap(
             cerebellum_geo,
             surface_errors,
-            cerebellum_subsampling,
+            simulation_cerebellum_subsampling,
             cmap="viridis",
             clim=clim,
             show=False,
@@ -217,7 +222,7 @@ for row, src_type in enumerate(src_types):
             values_column="dist_from_center_mm",
             fwd_cerebellum_src=cb_fwd_src,
             cerebellum_geo=cerebellum_geo,
-            cerebellum_subsampling=cerebellum_subsampling,
+            cerebellum_subsampling=simulation_cerebellum_subsampling,
         )
 
         plotter.subplot(row, col)
@@ -284,21 +289,19 @@ print(
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
-cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
-    cb_data=cerebellum_geo,
-    subsampling=cerebellum_subsampling,
-    set_hemi_cerebellum=False,
-    copy_labels=False,
+# Simulated patches, they index the simulation (dense) cerebellum.
+cerebellum_labels = helpers.load_simulation_patches(
+    patch_set, cmb_dir, simulation_cerebellum_subsampling, simulation_patches_file
 )
 
 fwd_gt = mne.read_forward_solution(forward_3_layer_file)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)
 
 # %%
+# The subsampling is given per call: dense for ground truth, sparse for estimates.
 plot_data_params = {
     "time_point": 0.25,
     "cerebellum_geo": cerebellum_geo,
-    "cerebellum_subsampling": cerebellum_subsampling,
     "cerebellum_idx": 1,
     "cortex_smooth": None,
     "cerebellum_smooth": 0,
@@ -326,6 +329,7 @@ def plot_ground_truth_for_patch(patch_idx: int, fwd_dense: mne.Forward) -> pv.Pl
     _, cerebellum_data_gt = cmb.get_plot_data_from_stc(
         stc=gt_stc,
         fwd_src=fwd_dense["src"],
+        cerebellum_subsampling=simulation_cerebellum_subsampling,
         **plot_data_params,
     )
     plotter_gt = cmb.visualization.plot_normal(
@@ -366,12 +370,15 @@ distance_from_center = results_full.loc[patch_idx, "dist_from_center"]
 print(f"Patch {patch_idx}: Distance from center = {distance_from_center * 1000:.2f} mm")
 
 estimate_full = mne.read_source_estimate(
-    source_estimates_dir / method / "full" / f"patch_{patch_idx}_{method}_full-stc.h5"
+    get_source_estimate_file(method, "full", patch_idx)
 )
 assert isinstance(estimate_full, mne.SourceEstimate)
 
 cortex_data, cerebellum_data = cmb.get_plot_data_from_stc(
-    stc=estimate_full, fwd_src=fwd_full["src"], **plot_data_params
+    stc=estimate_full,
+    fwd_src=fwd_full["src"],
+    cerebellum_subsampling=inverse_cerebellum_subsampling,
+    **plot_data_params,
 )
 plotter = cmb.visualization.plot_normal(
     src_cerebellum=fwd_full["src"][1],
@@ -409,11 +416,13 @@ add_marker(
 cortex_data_full, cerebellum_data_full = cmb.get_plot_data_from_stc(
     stc=estimate_full,
     fwd_src=fwd_full["src"],
+    cerebellum_subsampling=inverse_cerebellum_subsampling,
     **plot_data_params,
 )
 cortex_data_dipole, cerebellum_data_dipole = cmb.get_plot_data_from_stc(
     stc=estimate_dipole,
     fwd_src=fwd_dipole["src"],
+    cerebellum_subsampling=inverse_cerebellum_subsampling,
     **plot_data_params,
 )
 

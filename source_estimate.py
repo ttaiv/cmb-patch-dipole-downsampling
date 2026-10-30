@@ -5,8 +5,8 @@ from tqdm import tqdm
 import helpers
 from config import (
     get_source_estimate_file,
-    inverse_dense_cerebellum_file,
     inverse_dipole_file,
+    inverse_full_file,
     lambda2,
     methods,
     overwrite,
@@ -31,7 +31,7 @@ helpers.check_outputs_do_not_exist(
 )
 
 # %% Read inverse operators.
-inv_full = mne.minimum_norm.read_inverse_operator(inverse_dense_cerebellum_file)
+inv_full = mne.minimum_norm.read_inverse_operator(inverse_full_file)
 inv_dipole = mne.minimum_norm.read_inverse_operator(inverse_dipole_file)
 
 # %% Source estimate with both inverse operators for each patch and method.

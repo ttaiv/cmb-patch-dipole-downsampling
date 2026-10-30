@@ -8,15 +8,15 @@ import numpy as np
 
 import helpers
 from config import (
-    cerebellum_subsampling,
     cleaned_rank_file,
     cmb_dir,
     depth,
     dipole_fit_results_file,
     forward_1_layer_file,
     forward_dipole_file,
-    inverse_dense_cerebellum_file,
+    inverse_cerebellum_subsampling,
     inverse_dipole_file,
+    inverse_full_file,
     loose,
     noise_cov_file,
     overwrite,
@@ -26,7 +26,7 @@ from config import (
 
 # %% Check outputs before any computation.
 helpers.check_outputs_do_not_exist(
-    [noise_cov_file, inverse_dense_cerebellum_file, inverse_dipole_file], overwrite
+    [noise_cov_file, inverse_full_file, inverse_dipole_file], overwrite
 )
 
 # %% Load raw data for info and noise covariance calculation.
@@ -58,7 +58,7 @@ inverse_params = {
     "rank": rank,
 }
 
-# %% Make inverse operator for the full source space (dense cerebellum).
+# %% Make inverse operator for the full source space (sparse cerebellum).
 forward_full_src = mne.read_forward_solution(forward_1_layer_file)
 
 areas_cortex = helpers.calculate_source_areas(forward_full_src["src"][0])
@@ -70,7 +70,7 @@ inv_op_full = mne.minimum_norm.make_inverse_operator(
 )
 
 mne.minimum_norm.write_inverse_operator(
-    inverse_dense_cerebellum_file, inv_op_full, overwrite=overwrite
+    inverse_full_file, inv_op_full, overwrite=overwrite
 )
 
 # %% Make inverse operator for the dipole cerebellum source space.
@@ -85,7 +85,7 @@ assert np.allclose(areas_cortex, areas_cortex_2), "Cortex areas do not match!"
 areas_dipole_cerebellum = helpers.calculate_cerebellum_patch_areas(
     cerebellum_src=forward_dipole_src["src"][1],
     cb_data=cerebellum_geo,
-    cerebellum_subsampling=cerebellum_subsampling,
+    cerebellum_subsampling=inverse_cerebellum_subsampling,
 )
 # Fix the order of the cerebellum_areas.
 # Areas are in patch order, but the forward's sources are sorted by vertex index.

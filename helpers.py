@@ -1,3 +1,4 @@
+import pickle
 import warnings
 from collections.abc import Iterable
 from copy import deepcopy
@@ -5,6 +6,7 @@ from pathlib import Path
 from typing import Literal
 
 import cmb
+import joblib
 import mne
 import numpy as np
 import pandas as pd
@@ -25,6 +27,31 @@ def get_subsampled_cerebellum_labels(
         labels = deepcopy(labels)
 
     return labels
+
+
+def load_simulation_patches(
+    patch_set: Literal["cmb", "poisson"],
+    cmb_dir: Path,
+    cerebellum_subsampling: str,
+    simulation_patches_file: Path,
+) -> list[mne.Label]:
+    """Load the cerebellar patches simulated as ground truth, in patch order.
+
+    "cmb" gives the CMB atlas patches (hemi "rh"), "poisson" the Poisson disc patches
+    saved by make_simulation_patches.py.
+    """
+    if patch_set == "cmb":
+        with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
+            cerebellum_geo = pickle.load(f)
+        return get_subsampled_cerebellum_labels(
+            cerebellum_geo,
+            cerebellum_subsampling,
+            set_hemi_cerebellum=False,
+            copy_labels=True,
+        )
+    if patch_set == "poisson":
+        return joblib.load(simulation_patches_file)
+    raise ValueError(f"Unknown patch set {patch_set!r}")
 
 
 # Also by Seela

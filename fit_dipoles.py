@@ -2,7 +2,6 @@
 import os
 import pickle
 
-import cmb
 import joblib
 import mne
 import numpy as np
@@ -11,10 +10,10 @@ import pandas as pd
 import dipole
 import helpers
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     dipole_fit_results_file,
     forward_1_layer_file,
+    inverse_cerebellum_subsampling,
     overwrite,
     raw_rest_cleaned_for_cov_file,  # could also be the for noise file, just need info
 )
@@ -31,7 +30,7 @@ with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
 
 # list of mne.label.Label
 cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
-    cb_data, subsampling=cerebellum_subsampling, set_hemi_cerebellum=False
+    cb_data, subsampling=inverse_cerebellum_subsampling, set_hemi_cerebellum=False
 )
 
 # %% Load forward solution and info.
@@ -112,7 +111,7 @@ for idx in ascending_indices[:5]:
         cerebellum_activation,
         fwd_cerebellum_src=fwd["src"][1],
         cerebellum_geo=cb_data,
-        subsampling=cerebellum_subsampling,
+        subsampling=inverse_cerebellum_subsampling,
         smoothing_steps=0,
     )
     plotter = cmb.visualization.plot_normal(
@@ -159,7 +158,7 @@ for idx in descending_indices[:5]:
         cerebellum_activation,
         fwd_cerebellum_src=fwd["src"][1],
         cerebellum_geo=cb_data,
-        subsampling=cerebellum_subsampling,
+        subsampling=inverse_cerebellum_subsampling,
         smoothing_steps=0,
     )
     plotter = cmb.visualization.plot_normal(
