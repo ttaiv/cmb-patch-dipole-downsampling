@@ -11,6 +11,7 @@ from config import (
     nave,
     overwrite,
     patch_set,
+    peak_time,
     raw_rest_cleaned_for_noise_file,
     reject,
     simulate_evoked_clean_file,
@@ -37,7 +38,6 @@ tstep = 1.0 / sfreq
 n_samples = int(duration * sfreq)
 times = np.arange(n_samples) * tstep
 
-peak_time = 0.250
 width = 0.030  # ~60ms duration
 waveform = np.exp(-0.5 * ((times - peak_time) / width) ** 2)
 

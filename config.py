@@ -60,6 +60,8 @@ reject = {
 # Simulation parameters
 nave = 200
 source_current_density = 1e-3  # Am/m^2
+# Peak of the simulated waveform (s), the source estimates are cropped to it.
+peak_time = 0.25
 # Poisson disc simulation patches, sampled separately for each subject.
 # Radius 7.5 mm gives about the area of a CMB patch (~150 mm^2).
 n_poisson_patches = 1000

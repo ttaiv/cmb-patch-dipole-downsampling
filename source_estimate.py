@@ -10,6 +10,7 @@ from config import (
     lambda2,
     methods,
     overwrite,
+    peak_time,
     simulated_evoked_file,
 )
 
@@ -41,7 +42,6 @@ estimation_params = {
     "verbose": False,
 }
 inverse_operators = dict(zip(src_types, (inv_full, inv_dipole)))
-peak_time = 0.25
 
 for patch_idx, evoked in enumerate(tqdm(simulated_evoked)):
     for method in methods:

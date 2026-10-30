@@ -9,12 +9,11 @@ import pandas as pd
 from config import (
     cleaned_rank_file,
     noise_cov_file,  # the covariance the inverse methods use
+    peak_time,
     simulate_evoked_clean_file,
     simulated_evoked_file,
     snr_file,
 )
-
-peak_time = 0.25  # seconds
 
 
 # %% Helper

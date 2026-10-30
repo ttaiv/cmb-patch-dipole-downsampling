@@ -20,6 +20,7 @@ from config import (
     inverse_cerebellum_subsampling,
     methods,
     patch_set,
+    peak_time,
     simulated_stc_dir,
     simulation_cerebellum_subsampling,
     simulation_patches_file,
@@ -300,7 +301,7 @@ fwd_full = mne.read_forward_solution(forward_1_layer_file)
 # %%
 # The subsampling is given per call: dense for ground truth, sparse for estimates.
 plot_data_params = {
-    "time_point": 0.25,
+    "time_point": peak_time,
     "cerebellum_geo": cerebellum_geo,
     "cerebellum_idx": 1,
     "cortex_smooth": None,
