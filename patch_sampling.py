@@ -15,19 +15,44 @@ def sample_patches(
     radius: float = 5.0,
     seed_spacing: float = 5.0,
     random_seed: int = 11,
-):
+) -> list[mne.Label]:
     """Sample circular cerebellar patches with Poisson disc sampled centers.
 
     Parameters
     ----------
+    src_cb : dict
+        Cerebellum source space dict.
+    dist_matrix : csr_array
+        Geodesic distances (m) between the sources of src_cb, indexed by vertex number
+        (see compute_geodesic_distances). Its distance limit must be at least radius
+        and seed_spacing.
+    num_patches : int
+        Number of patches to sample.
+    subject : str
+        Subject of the labels.
+    radius : float
+        Patch radius (mm).
+    seed_spacing : float
+        Minimum geodesic distance (mm) between the patch centers.
+    random_seed : int
+        Seed of the random number generator.
 
-
-    src_cb is the cerebellum source space dict with geodesic distances in "dist"
-    (see compute_geodesic_distances). radius and seed_spacing are in mm. Returns
-    one label per patch, named by its center vertex.
+    Returns
+    -------
+    list of mne.Label
+        One label per patch, named by its center vertex.
     """
+    # Distances beyond the limit are not stored, so patches and spacing would be cut
+    # off silently. The largest stored distance is at most the limit.
+    max_dist_m = dist_matrix.max()
+    if max_dist_m < max(radius, seed_spacing) / 1000:
+        raise ValueError(
+            f"Largest stored distance {max_dist_m * 1000:.1f} mm is smaller than "
+            f"radius {radius} mm or seed spacing {seed_spacing} mm. Recompute "
+            "distances with a larger dist_limit."
+        )
     print(
-        f"Sampling {num_patches} cerebellar patches with {radius}-mm "
+        f"{subject}: Sampling {num_patches} cerebellar patches with {radius}-mm "
         f"radius and {seed_spacing}-mm seed spacing."
     )
     # Sample source space to get seed vertices for patches.
@@ -45,9 +70,10 @@ def sample_patches(
     patches = []
     for center_vertex in center_vertno:
         vertices = _get_neighbors_within_radius(
-            center_vertex, radius_m=radius / 1000, dist_matrix=src_cb["dist"]
+            center_vertex, radius_m=radius / 1000, dist_matrix=dist_matrix
         )
-        np.append(vertices, center_vertex)  # include the center vertex
+        # The center is not in its own row (zero distances are not stored).
+        vertices = np.append(vertices, center_vertex)
         vertices = np.sort(vertices)
         pos = src_cb["rr"][vertices]
         values = np.ones(len(vertices))
@@ -76,6 +102,7 @@ def _sample_centers(
     vertno = src_space["vertno"]  # vertices used in the source space
     rng = np.random.default_rng(random_seed)
 
+    # Every vertex is tried at most once in a random order.
     verts_randomized = rng.permutation(vertno)
     chosen_centers = []
     for vert in verts_randomized:
@@ -87,6 +114,11 @@ def _sample_centers(
             # already enough samples
             break
 
+    if len(chosen_centers) < num_samples:
+        raise RuntimeError(
+            f"Only {len(chosen_centers)} of {num_samples} samples fit with "
+            f"{spacing_m * 1000} mm spacing. Decrease num_samples or spacing."
+        )
     return chosen_centers
 
 
@@ -97,10 +129,6 @@ def _should_accept_sample(
     chosen_vertices: list,
 ) -> bool:
     """Determine whether a vertex should be accepted as a sample."""
-    # Reject vertices already sampled (distance to self is not stored in dist).
-    if vertex in chosen_vertices:
-        return False
-
     # distances from the candidate vertex to other vertices (within the distance limit)
     row = dist_matrix[vertex, :]
     inds, dists = row.nonzero()[0], row.data  # close vertices and distances
