@@ -6,7 +6,8 @@
 # Runs the given steps in order for each subject (default: all in subjects.txt).
 # The subject is passed to config.py with the SUBJECT environment variable.
 # A failing step skips the remaining steps for that subject only.
-# Output of each step is printed to the terminal and saved to logs/<subject>_<step>.log.
+# Output of each step is printed to the terminal and saved to
+# logs/<subject>/<subject>_<step>.log.
 
 # Treat use of an undefined variable as an error (catches typos).
 # No `set -e`: a failing step should not stop the whole script, it is handled below.
@@ -52,14 +53,15 @@ export PYVISTA_OFF_SCREEN=true
 # terminal and log as it happens (and `tail -f` on the log works).
 export PYTHONUNBUFFERED=1
 
-mkdir -p logs
 failed=() # subjects for which some step failed
 
 # Outer loop over subjects, inner loop over steps in the given order.
 for s in $subjects; do
+    # Each subject has its own log directory.
+    mkdir -p "logs/$s"
     for step in "$@"; do
         # Log file name from subject and script name without ".py".
-        log="logs/${s}_${step%.py}.log"
+        log="logs/$s/${s}_${step%.py}.log"
         echo "[$s] $step"
         # SUBJECT=$s sets the variable only for this command, config.py reads it.
         # Both normal output and errors (2>&1) are piped to `tee`, which prints
