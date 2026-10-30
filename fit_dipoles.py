@@ -93,6 +93,7 @@ plt.show()
 fit_scores = np.array([result.dipole_gof for result in fit_results])
 print(pd.Series(fit_scores).describe())
 
+# %%
 # Commented out code below is for investigating dipole fits with plots.
 """
 # %% Plot worst dipoles based on goodness of fit.
