@@ -1,13 +1,10 @@
 # %% Imports
-import re
-
 import joblib
 import mne
 import numpy as np
 
 import helpers
 from config import (
-    cmb_dir,
     forward_3_layer_file,
     n_poisson_patches,
     overwrite,
@@ -15,7 +12,6 @@ from config import (
     poisson_patch_radius,
     poisson_patch_seed,
     poisson_patch_spacing,
-    simulation_cerebellum_subsampling,
     simulation_patches_file,
     subject,
 )
@@ -31,15 +27,16 @@ helpers.check_outputs_do_not_exist([simulation_patches_file], overwrite)
 # %% Load the cerebellar source space of the simulation (3-layer) forward.
 # The patches are simulated on the dense cerebellum, so their vertices index it.
 # Sources dropped by mindist are left out of the patches.
-cb = mne.read_forward_solution(forward_3_layer_file, verbose=False)["src"][1]
+fwd_3_layer = mne.read_forward_solution(forward_3_layer_file, verbose=False)
+cerebellum_src = fwd_3_layer["src"][1]
 
 # %% Geodesic distances between the cerebellar sources (takes ~1.5 min).
 dist_limit = max(poisson_patch_radius, poisson_patch_spacing) / 1000 + 0.001  # m
-dist_matrix = compute_geodesic_distances(cb, dist_limit)
+dist_matrix = compute_geodesic_distances(cerebellum_src, dist_limit)
 
-# %% Sample the patches.
+# %% Sample the patches (each label is named by its center vertex).
 labels = sample_patches(
-    cb,
+    cerebellum_src,
     dist_matrix,
     n_poisson_patches,
     subject,
@@ -48,25 +45,11 @@ labels = sample_patches(
     random_seed=poisson_patch_seed,
 )
 
-# %% Name each patch by the lobule of its center and the center vertex.
-# The subject meshes share the vertex numbering of the CMB atlas, so the CMB patch
-# containing the center vertex gives the lobule. Names follow the CMB labels
-# ("<lobule>-<number>") so the lobule can be parsed the same way.
-cmb_labels = helpers.load_simulation_patches(
-    "cmb", cmb_dir, simulation_cerebellum_subsampling, simulation_patches_file
-)
-vertex_lobule = np.empty(cb["np"], dtype=object)
-for cmb_label in cmb_labels:
-    vertex_lobule[cmb_label.vertices] = re.sub(r"-\d+$", "", cmb_label.name)
-
-for label in labels:
-    center_vertex = int(label.name)
-    label.name = f"{vertex_lobule[center_vertex]}-{center_vertex}"
-
 # %% Coverage of the patches.
-area = np.zeros(cb["np"])  # area of each source, indexed by vertex number
-area[cb["vertno"]] = helpers.calculate_source_areas(cb)
-counts = np.zeros(cb["np"], dtype=int)  # number of patches each vertex belongs to
+area = np.zeros(cerebellum_src["np"])  # area of each source, indexed by vertex number
+area[cerebellum_src["vertno"]] = helpers.calculate_source_areas(cerebellum_src)
+# Number of patches each vertex belongs to.
+counts = np.zeros(cerebellum_src["np"], dtype=int)
 for label in labels:
     counts[label.vertices] += 1
 covered = counts > 0
@@ -75,8 +58,9 @@ patch_sizes = np.array([len(label.vertices) for label in labels])
 
 print(f"Surface covered: {area[covered].sum() / area.sum():.1%}")
 print(
-    f"Sources in patches: {covered.sum()} of {cb['nuse']} "
-    f"({covered.sum() / cb['nuse']:.1%}), {patch_sizes.sum()} counting overlaps"
+    f"Sources in patches: {covered.sum()} of {cerebellum_src['nuse']} "
+    f"({covered.sum() / cerebellum_src['nuse']:.1%}), "
+    f"{patch_sizes.sum()} counting overlaps"
 )
 print(f"Covered area in >1 patch: {area[counts > 1].sum() / area[covered].sum():.1%}")
 print(
