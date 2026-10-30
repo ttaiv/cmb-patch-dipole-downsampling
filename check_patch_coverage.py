@@ -13,9 +13,9 @@ from tqdm import tqdm
 
 import helpers
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
-    forward_1_layer_file,
+    forward_3_layer_file,
+    simulation_cerebellum_subsampling,
     subject,
 )
 from patch_sampling import sample_patches
@@ -29,8 +29,8 @@ seed_spacing = 5
 n_patches = 700
 random_seed = int(subject[5:7])  # same seed rule as poisson_patch_seed in config.py
 
-# %% Load cerebellum source space.
-src = mne.read_forward_solution(forward_1_layer_file, verbose=False)["src"]
+# %% Load the cerebellum source space of the simulation (dense, 3-layer) forward.
+src = mne.read_forward_solution(forward_3_layer_file, verbose=False)["src"]
 cb = src[1]
 vertno = cb["vertno"]
 
@@ -111,7 +111,7 @@ with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
 fig = cmb.visualization.plot_flatmap(
     cerebellum_geo,
     counts.astype(float),
-    cerebellum_subsampling,
+    simulation_cerebellum_subsampling,
     cmap="viridis",
     clim=(0, max(counts.max(), 1)),
     show=False,

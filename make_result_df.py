@@ -8,15 +8,16 @@ from tqdm import tqdm
 import dipole
 import helpers
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     forward_1_layer_file,
+    forward_3_layer_file,
     forward_dipole_file,
     get_localization_results_file,
     get_source_estimate_file,
     methods,
     overwrite,
     patch_set,
+    simulation_cerebellum_subsampling,
     simulation_patches_file,
 )
 
@@ -86,12 +87,15 @@ helpers.check_outputs_do_not_exist(
 
 # %% Load data.
 # Simulated patches, in the same order as the simulated evokeds and source estimates.
+# They index the simulation (dense) cerebellum.
 cerebellum_labels = helpers.load_simulation_patches(
-    patch_set, cmb_dir, cerebellum_subsampling, simulation_patches_file
+    patch_set, cmb_dir, simulation_cerebellum_subsampling, simulation_patches_file
 )
 
 fwd_dipole = mne.read_forward_solution(forward_dipole_file)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)
+# Source space of the ground truth simulation for patch centers and surfaces.
+src_simulation_cerebellum = mne.read_forward_solution(forward_3_layer_file)["src"][1]
 
 # %% Make result data frames for each method.
 for method in methods:
@@ -111,13 +115,13 @@ for method in methods:
             estimate=estimate_full,
             label=label,
             fwd_src=fwd_full["src"],
-            src_patch_dense=fwd_full["src"][1],
+            src_patch_dense=src_simulation_cerebellum,
         )
         result_dipole = evaluate_source_estimate(
             estimate=estimate_dipole,
             label=label,
             fwd_src=fwd_dipole["src"],
-            src_patch_dense=fwd_full["src"][1],  # full src here!
+            src_patch_dense=src_simulation_cerebellum,
         )
         results_full.append(result_full)
         results_dipole.append(result_dipole)

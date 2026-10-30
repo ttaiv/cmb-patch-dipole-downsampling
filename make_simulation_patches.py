@@ -7,9 +7,7 @@ import numpy as np
 
 import helpers
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
-    forward_1_layer_file,
     forward_3_layer_file,
     n_poisson_patches,
     overwrite,
@@ -17,6 +15,7 @@ from config import (
     poisson_patch_radius,
     poisson_patch_seed,
     poisson_patch_spacing,
+    simulation_cerebellum_subsampling,
     simulation_patches_file,
     subject,
 )
@@ -29,14 +28,10 @@ assert patch_set == "poisson", (
 )
 helpers.check_outputs_do_not_exist([simulation_patches_file], overwrite)
 
-# %% Load the cerebellar source space of the forward solutions.
-# Sources dropped by mindist are left out of the patches. Both forwards keep the same
-# sources, the 3-layer one simulates the data and the 1-layer one is in the inverse.
-cb = mne.read_forward_solution(forward_1_layer_file, verbose=False)["src"][1]
-vertno_3_layer = mne.read_forward_solution(forward_3_layer_file, verbose=False)["src"][
-    1
-]["vertno"]
-assert np.array_equal(cb["vertno"], vertno_3_layer), "Forwards have different sources."
+# %% Load the cerebellar source space of the simulation (3-layer) forward.
+# The patches are simulated on the dense cerebellum, so their vertices index it.
+# Sources dropped by mindist are left out of the patches.
+cb = mne.read_forward_solution(forward_3_layer_file, verbose=False)["src"][1]
 
 # %% Geodesic distances between the cerebellar sources (takes ~1.5 min).
 dist_limit = max(poisson_patch_radius, poisson_patch_spacing) / 1000 + 0.001  # m
@@ -58,7 +53,7 @@ labels = sample_patches(
 # containing the center vertex gives the lobule. Names follow the CMB labels
 # ("<lobule>-<number>") so the lobule can be parsed the same way.
 cmb_labels = helpers.load_simulation_patches(
-    "cmb", cmb_dir, cerebellum_subsampling, simulation_patches_file
+    "cmb", cmb_dir, simulation_cerebellum_subsampling, simulation_patches_file
 )
 vertex_lobule = np.empty(cb["np"], dtype=object)
 for cmb_label in cmb_labels:

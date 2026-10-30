@@ -10,13 +10,13 @@ import pandas as pd
 from scipy.stats import wilcoxon
 
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     excluded_subjects,
     group_plots_dir,
     merged_localization_results_file,
     methods,
     overwrite,
+    simulation_cerebellum_subsampling,
 )
 
 # Interactive windows unless a backend is set (e.g. MPLBACKEND=Agg for headless runs).
@@ -273,7 +273,9 @@ patches_per_lobule = patches_df["lobule"].value_counts() / len(subjects)
 cmb_lobules = pd.Series(
     [
         label.name
-        for label in cerebellum_geo["dw_data"][f"labels {cerebellum_subsampling}"]
+        for label in cerebellum_geo["dw_data"][
+            f"labels {simulation_cerebellum_subsampling}"
+        ]
     ]
 ).str.replace(r"-\d+$", "", regex=True)
 lobule_order = [
@@ -314,7 +316,9 @@ plt.show()
 # patches overlap, NaN where there is no patch), then the median over subjects is
 # taken for each vertex. For the CMB patches, which split the mesh and are the same
 # for every subject, this is the median over subjects of each patch.
-n_vertices = len(cerebellum_geo["dw_data"][f"{cerebellum_subsampling}_verts"])
+n_vertices = len(
+    cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_verts"]
+)
 patch_vertices = patches_df.set_index(["subject", "patch_idx"])["patch_vertices"]
 
 
@@ -355,7 +359,7 @@ for method in methods:
         fig = cmb.visualization.plot_flatmap(
             cerebellum_geo,
             flatmap_data[(method, column)],
-            cerebellum_subsampling,
+            simulation_cerebellum_subsampling,
             cmap=cmap,
             clim=clim,
             show=False,

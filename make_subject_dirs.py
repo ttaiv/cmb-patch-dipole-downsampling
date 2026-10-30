@@ -5,18 +5,18 @@ from config import (
     forward_1_layer_file,
     get_localization_results_file,
     get_source_estimate_file,
+    inverse_src_file,
     methods,
     noise_cov_file,
     simulated_evoked_file,
     simulated_stc_dir,
-    src_file,
     subject,
 )
 
 # %% Create the subject specific output directories.
 # Use the parents of the output files so the directories follow config.py.
 output_dirs = [
-    src_file.parent,
+    inverse_src_file.parent,
     cleaned_rank_file.parent,
     forward_1_layer_file.parent,
     dipole_fit_results_file.parent,

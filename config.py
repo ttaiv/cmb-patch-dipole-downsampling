@@ -32,7 +32,9 @@ l_freq = 0.3
 h_freq = 100.0
 
 # Source space parameters
-cerebellum_subsampling = "dense"
+# Ground truth is simulated on the dense cerebellum, estimation uses the sparse one.
+simulation_cerebellum_subsampling = "dense"
+inverse_cerebellum_subsampling = "sparse"
 cortex_spacing = "oct6"
 
 # Forward solution parameters
@@ -66,12 +68,15 @@ poisson_patch_spacing = 7.5  # mm, minimum geodesic distance between patch cente
 poisson_patch_seed = int(subject[5:7])  # from the subject number, e.g. 2 for sub-s02y2
 
 # Output files
-src_file = (
-    _base_dir
-    / "src"
-    / subject
-    / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_src.fif"
+_src_dir = _base_dir / "src" / subject
+simulation_src_file = (
+    _src_dir / f"{subject}_{cortex_spacing}_{simulation_cerebellum_subsampling}_src.fif"
 )
+inverse_src_file = (
+    _src_dir / f"{subject}_{cortex_spacing}_{inverse_cerebellum_subsampling}_src.fif"
+)
+# Distances between the separately fitted simulation and inverse cerebellum meshes.
+cerebellum_mesh_mismatch_file = _src_dir / f"{subject}_cerebellum_mesh_mismatch.json"
 _meg_processed_dir = _base_dir / "meg_processed" / subject
 ica_file = _meg_processed_dir / f"{subject}_ica.fif"
 ica_report_file = _meg_processed_dir / f"{subject}_ica_report.html"
@@ -86,12 +91,12 @@ _forward_dir = _base_dir / "forward" / subject
 bem_1_layer_file = _forward_dir / f"{subject}_ico{ico}_1_layer_bem-sol.fif"
 forward_1_layer_file = (
     _forward_dir
-    / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_1_layer_fwd.fif"
+    / f"{subject}_{cortex_spacing}_{inverse_cerebellum_subsampling}_1_layer_fwd.fif"
 )
 bem_3_layer_file = _forward_dir / f"{subject}_ico{ico}-{ico_outer}_3_layer_bem-sol.fif"
 forward_3_layer_file = (
     _forward_dir
-    / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_3_layer_fwd.fif"
+    / f"{subject}_{cortex_spacing}_{simulation_cerebellum_subsampling}_3_layer_fwd.fif"
 )
 forward_dipole_file = (
     _forward_dir / f"{subject}_{cortex_spacing}_dipole_1_layer_fwd.fif"
@@ -103,9 +108,9 @@ dipole_fit_results_file = (
 
 _inverse_dir = _base_dir / "inverse" / subject
 noise_cov_file = _inverse_dir / f"{subject}_noise_cov.fif"
-inverse_dense_cerebellum_file = (
+inverse_full_file = (
     _inverse_dir
-    / f"{subject}_{cortex_spacing}_{cerebellum_subsampling}_1_layer_inv.fif"
+    / f"{subject}_{cortex_spacing}_{inverse_cerebellum_subsampling}_1_layer_inv.fif"
 )
 inverse_dipole_file = (
     _inverse_dir / f"{subject}_{cortex_spacing}_dipole_1_layer_inv.fif"
