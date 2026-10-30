@@ -1,6 +1,7 @@
 # %% Imports
 import os
 
+import joblib
 import mne
 import pandas as pd
 from tqdm import tqdm
@@ -8,7 +9,6 @@ from tqdm import tqdm
 import dipole
 import helpers
 from config import (
-    cmb_dir,
     forward_1_layer_file,
     forward_3_layer_file,
     forward_dipole_file,
@@ -16,8 +16,6 @@ from config import (
     get_source_estimate_file,
     methods,
     overwrite,
-    patch_set,
-    simulation_cerebellum_subsampling,
     simulation_patches_file,
 )
 
@@ -88,9 +86,7 @@ helpers.check_outputs_do_not_exist(
 # %% Load data.
 # Simulated patches, in the same order as the simulated evokeds and source estimates.
 # They index the simulation (dense) cerebellum.
-cerebellum_labels = helpers.load_simulation_patches(
-    patch_set, cmb_dir, simulation_cerebellum_subsampling, simulation_patches_file
-)
+cerebellum_labels = joblib.load(simulation_patches_file)
 
 fwd_dipole = mne.read_forward_solution(forward_dipole_file)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)

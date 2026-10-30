@@ -16,7 +16,6 @@ from config import (
     merged_localization_results_file,
     methods,
     overwrite,
-    patch_set,
     simulation_cerebellum_subsampling,
 )
 
@@ -75,18 +74,13 @@ cmb_labels = cerebellum_geo["dw_data"][f"labels {simulation_cerebellum_subsampli
 cmb_lobules = pd.Series([label.name for label in cmb_labels]).str.replace(
     r"-\d+$", "", regex=True
 )
-if patch_set == "cmb":
-    results_df["lobule"] = results_df["label_name"].str.replace(
-        r"-\d+$", "", regex=True
-    )
-else:
-    # Poisson patches are named by their center vertex. The subject meshes share the
-    # vertex numbering of the atlas, so the CMB patch containing the center vertex
-    # gives the lobule.
-    vertex_lobule = np.empty(n_vertices, dtype=object)
-    for label, lobule in zip(cmb_labels, cmb_lobules):
-        vertex_lobule[label.vertices] = lobule
-    results_df["lobule"] = vertex_lobule[results_df["label_name"].astype(int)]
+# The simulated patches are named by their center vertex. The subject meshes share the
+# vertex numbering of the atlas, so the CMB patch containing the center vertex gives
+# the lobule.
+vertex_lobule = np.empty(n_vertices, dtype=object)
+for label, lobule in zip(cmb_labels, cmb_lobules):
+    vertex_lobule[label.vertices] = lobule
+results_df["lobule"] = vertex_lobule[results_df["label_name"].astype(int)]
 assert results_df["lobule"].notna().all(), "Patch center outside the CMB patches."
 # Fixed order for groupbys and plots
 results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
@@ -329,8 +323,7 @@ plt.show()
 # The subject meshes share the vertex numbering of the dense atlas mesh. Each
 # subject's patch values are spread to the vertices of the patches (mean where
 # patches overlap, NaN where there is no patch), then the median over subjects is
-# taken for each vertex. For the CMB patches, which split the mesh and are the same
-# for every subject, this is the median over subjects of each patch.
+# taken for each vertex.
 patch_vertices = patches_df.set_index(["subject", "patch_idx"])["patch_vertices"]
 
 

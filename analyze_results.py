@@ -4,6 +4,7 @@ import os
 import pickle
 
 import cmb
+import joblib
 import matplotlib
 import mne
 import numpy as np
@@ -19,7 +20,6 @@ from config import (
     get_source_estimate_file,
     inverse_cerebellum_subsampling,
     methods,
-    patch_set,
     peak_time,
     simulated_stc_dir,
     simulation_cerebellum_subsampling,
@@ -291,9 +291,7 @@ with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
 # Simulated patches, they index the simulation (dense) cerebellum.
-cerebellum_labels = helpers.load_simulation_patches(
-    patch_set, cmb_dir, simulation_cerebellum_subsampling, simulation_patches_file
-)
+cerebellum_labels = joblib.load(simulation_patches_file)
 
 fwd_gt = mne.read_forward_solution(forward_3_layer_file)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)

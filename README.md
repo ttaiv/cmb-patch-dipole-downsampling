@@ -9,7 +9,7 @@
 7. `fit_dipoles.py` - Fit dipoles to represent each patch of the cerebellum using the one-layer forward solution.
 8. `make_dipole_forward.py` - Create one-layer forward solution where cerebellum is represented by fitted dipoles (patch-dipole forward).
 9. `make_inverse_operators.py` - Create inverse operators with area scaled priors for normal one-layer and patch-dipole forward solutions.
-10. `make_simulation_patches.py` - Sample the Poisson disc simulation patches of the subject (only for `PATCH_SET=poisson`, see below).
+10. `make_simulation_patches.py` - Sample the Poisson disc simulation patches of the subject (see below).
 11. `simulate_stc_and_evoked.py` - Simulate source time courses and evoked responses for each simulation patch with noise added from the resting state MEG.
 12. `source_estimate.py` - Estimate source time courses from simulated data with the normal one-layer and patch-dipole forward solutions.
 13. `make_result_df.py` - Create a dataframe with the results of the source estimation (compute distance between estimated peak and patch center).
@@ -21,15 +21,12 @@
 
 # Simulation patches
 
-The patches simulated as ground truth are chosen with `patch_set` in `config.py`, overridden by the `PATCH_SET` environment variable. It affects steps 10-16 only; the patch-dipole source space (steps 7-9) always uses the CMB patches.
-
-- `poisson` (default): Poisson disc sampled patches, independent of the CMB patches. They are sampled separately for each subject on the dense cerebellum of the three-layer forward by `make_simulation_patches.py` (1000 patches, 7.5 mm radius and spacing, set in `config.py`). Their outputs go to a `poisson/` subdirectory of the simulation, results and group plot directories.
-- `cmb`: the CMB atlas patches, the same for every subject, with the original output paths.
+The patches simulated as ground truth (steps 10-16) are Poisson disc sampled patches, independent of the CMB patches that define the patch-dipole source space (steps 7-9). They are sampled separately for each subject on the dense cerebellum of the three-layer forward by `make_simulation_patches.py` (1000 patches, 7.5 mm radius and spacing, set in `config.py`). Their outputs go to a `poisson/` subdirectory of the simulation and results directories.
 
 ```bash
-PATCH_SET=poisson ./run_pipeline.sh make_subject_dirs.py make_simulation_patches.py \
+./run_pipeline.sh make_subject_dirs.py make_simulation_patches.py \
     simulate_stc_and_evoked.py source_estimate.py make_result_df.py
-PATCH_SET=poisson uv run python merge_subject_results.py
+uv run python merge_subject_results.py
 ```
 
 `check_patch_coverage.py` shows the coverage of the Poisson patches for given parameters.

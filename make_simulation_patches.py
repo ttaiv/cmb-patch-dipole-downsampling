@@ -8,7 +8,6 @@ from config import (
     forward_3_layer_file,
     n_poisson_patches,
     overwrite,
-    patch_set,
     poisson_patch_radius,
     poisson_patch_seed,
     poisson_patch_spacing,
@@ -17,11 +16,7 @@ from config import (
 )
 from patch_sampling import compute_geodesic_distances, sample_patches
 
-# %% Check settings and outputs before any computation.
-assert patch_set == "poisson", (
-    f"Only Poisson patches are sampled, got PATCH_SET={patch_set!r}. "
-    "The CMB patches come with the atlas."
-)
+# %% Check outputs before any computation.
 helpers.check_outputs_do_not_exist([simulation_patches_file], overwrite)
 
 # %% Load the cerebellar source space of the simulation (3-layer) forward.
