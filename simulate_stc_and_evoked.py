@@ -8,7 +8,6 @@ from tqdm import tqdm
 
 import helpers
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     forward_3_layer_file,
     nave,
@@ -18,6 +17,7 @@ from config import (
     simulate_evoked_clean_file,
     simulated_evoked_file,
     simulated_stc_dir,
+    simulation_cerebellum_subsampling,
     source_current_density,
     subject,
 )
@@ -71,7 +71,10 @@ with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
 cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
-    cerebellum_geo, cerebellum_subsampling, set_hemi_cerebellum=False, copy_labels=True
+    cerebellum_geo,
+    simulation_cerebellum_subsampling,
+    set_hemi_cerebellum=False,
+    copy_labels=True,
 )
 del cerebellum_geo  # Free memory
 

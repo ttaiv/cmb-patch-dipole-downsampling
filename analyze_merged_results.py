@@ -9,13 +9,13 @@ import pandas as pd
 from scipy.stats import wilcoxon
 
 from config import (
-    cerebellum_subsampling,
     cmb_dir,
     excluded_subjects,
     group_plots_dir,
     merged_localization_results_file,
     methods,
     overwrite,
+    simulation_cerebellum_subsampling,
 )
 
 # Interactive windows unless a backend is set (e.g. MPLBACKEND=Agg for headless runs).
@@ -329,7 +329,7 @@ for method in methods:
         fig = cmb.visualization.plot_flatmap(
             cerebellum_geo,
             patch_values_to_flatmap_data(patch_medians.loc[method, column]),
-            cerebellum_subsampling,
+            simulation_cerebellum_subsampling,
             cmap=cmap,
             clim=clim,
             show=False,

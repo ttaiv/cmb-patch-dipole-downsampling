@@ -4,8 +4,8 @@
 2. `fit_ica.py` - Fit ICA to the resting-state MEG data and create a report of the automatically detected EOG/ECG components for visual inspection.
 3. `pick_ica_components.py` - Run interactively for one subject at a time (set `subject` in `config.py`). Inspect the ICA report and sources, select and label the EOG/ECG components to exclude and save the ICA with the exclusions.
 4. `preprocess_meg.py` - Preprocess the resting-state MEG data and split into two.
-5. `create_source_space.py` - Create source space that contains the cerebellum.
-6. `make_forward_solutions.py` - Create one-layer and three-layer forward solutions.
+5. `create_source_space.py` - Create source spaces that contain the cerebellum: dense for the simulations and sparse for the source estimation. The two cerebellar meshes are fitted separately, so they differ slightly; the mismatch is saved to `src/<subject>/<subject>_cerebellum_mesh_mismatch.json`.
+6. `make_forward_solutions.py` - Create the one-layer forward solution (sparse cerebellum, for the inverses) and the three-layer forward solution (dense cerebellum, for the simulations).
 7. `fit_dipoles.py` - Fit dipoles to represent each patch of the cerebellum using the one-layer forward solution.
 8. `make_dipole_forward.py` - Create one-layer forward solution where cerebellum is represented by fitted dipoles (patch-dipole forward).
 9. `make_inverse_operators.py` - Create inverse operators with area scaled priors for normal one-layer and patch-dipole forward solutions.

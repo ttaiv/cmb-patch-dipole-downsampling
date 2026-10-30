@@ -8,7 +8,6 @@ from mne.io.constants import FIFF
 from config import (
     bem_1_layer_file,
     bem_3_layer_file,
-    cerebellum_subsampling,
     cmb_dir,
     conductivity_one_layer,
     conductivity_three_layer,
@@ -16,12 +15,15 @@ from config import (
     forward_3_layer_file,
     ico,
     ico_outer,
+    inverse_cerebellum_subsampling,
+    inverse_src_file,
     mindist,
     overwrite,
     # The info must come from the recording that is inverted or one with the same head position.
     # The cov and noise files are halves of the same recording, so they share it.
     raw_rest_cleaned_for_cov_file,
-    src_file,
+    simulation_cerebellum_subsampling,
+    simulation_src_file,
     subject,
     subjects_dir,
     trans_file,
@@ -114,20 +116,25 @@ bem_model_params = {
     "subject": subject,
     "subjects_dir": subjects_dir,
 }
-original_src = mne.read_source_spaces(src_file)
+# Inverses use the one layer forward, simulations the three layer forward.
+inverse_src = mne.read_source_spaces(inverse_src_file)
+simulation_src = mne.read_source_spaces(simulation_src_file)
 forward_params = {
     "info": mne.io.read_info(raw_rest_cleaned_for_cov_file),
     "trans": trans_file,
-    "src": original_src,
     "mindist": mindist,
     "n_jobs": 4,
 }
 
 # Cerebellar patch labels for checking sources dropped by mindist.
+# Labels index the vertices of their own subsampling.
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cb_data = pickle.load(f)
-cerebellum_labels = get_subsampled_cerebellum_labels(
-    cb_data, subsampling=cerebellum_subsampling, set_hemi_cerebellum=False
+inverse_labels = get_subsampled_cerebellum_labels(
+    cb_data, subsampling=inverse_cerebellum_subsampling, set_hemi_cerebellum=False
+)
+simulation_labels = get_subsampled_cerebellum_labels(
+    cb_data, subsampling=simulation_cerebellum_subsampling, set_hemi_cerebellum=False
 )
 del cb_data  # free memory
 
@@ -138,9 +145,11 @@ surfs_1_layer = mne.make_bem_model(
 assert_inner_skull_resolution(surfs_1_layer, mindist)
 bem_1_layer = mne.make_bem_solution(surfs=surfs_1_layer)
 
-forward_1_layer = mne.make_forward_solution(bem=bem_1_layer, **forward_params)
+forward_1_layer = mne.make_forward_solution(
+    bem=bem_1_layer, src=inverse_src, **forward_params
+)
 assert isinstance(forward_1_layer, mne.Forward)
-assert_patches_keep_sources(forward_1_layer, original_src, cerebellum_labels, cb_idx=1)
+assert_patches_keep_sources(forward_1_layer, inverse_src, inverse_labels, cb_idx=1)
 
 # %% Make three layer forward.
 # Fine inner skull (where mindist matters), coarser outer skull and scalp.
@@ -163,14 +172,19 @@ assert [s["id"] for s in surfs_mixed] == [
 ]
 bem_3_layer = mne.make_bem_solution(surfs=surfs_mixed)
 
-forward_3_layer = mne.make_forward_solution(bem=bem_3_layer, **forward_params)
+forward_3_layer = mne.make_forward_solution(
+    bem=bem_3_layer, src=simulation_src, **forward_params
+)
 assert isinstance(forward_3_layer, mne.Forward)
-assert_patches_keep_sources(forward_3_layer, original_src, cerebellum_labels, cb_idx=1)
+assert_patches_keep_sources(
+    forward_3_layer, simulation_src, simulation_labels, cb_idx=1
+)
 
-# %% Check that both forwards kept the same sources.
-# Simulations use the three layer forward and inverses the one layer forward.
-for src_1_layer, src_3_layer in zip(forward_1_layer["src"], forward_3_layer["src"]):
-    assert np.array_equal(src_1_layer["vertno"], src_3_layer["vertno"])
+# %% Check that both forwards kept the same cortical sources.
+# The cerebellum differs: dense for simulations, sparse for inverses.
+assert np.array_equal(
+    forward_1_layer["src"][0]["vertno"], forward_3_layer["src"][0]["vertno"]
+)
 
 # %% Save BEM and forward solutions only after all checks have passed.
 mne.write_bem_solution(bem_1_layer_file, bem_1_layer, overwrite=overwrite)
