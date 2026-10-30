@@ -16,6 +16,7 @@ from config import (
     merged_localization_results_file,
     methods,
     overwrite,
+    patch_set,
     simulation_cerebellum_subsampling,
 )
 
@@ -60,8 +61,33 @@ print(f"{len(subjects)} subjects in the analysis: {subjects}")
 
 results_df["dist_from_center_mm"] = results_df["dist_from_center"] * 1000
 results_df["in_cortex"] = results_df["source_space"] == "cortex"
-# Lobule of each patch: label name without the patch number, e.g. "lh crus I-12".
-results_df["lobule"] = results_df["label_name"].str.replace(r"-\d+$", "", regex=True)
+
+# %% Lobule of each patch from the CMB atlas
+with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
+    cerebellum_geo = pickle.load(f)
+
+n_vertices = len(
+    cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_verts"]
+)
+cmb_labels = cerebellum_geo["dw_data"][f"labels {simulation_cerebellum_subsampling}"]
+# Lobules of the CMB patches in patch order: label name without the patch number,
+# e.g. "lh crus I" for "lh crus I-12".
+cmb_lobules = pd.Series([label.name for label in cmb_labels]).str.replace(
+    r"-\d+$", "", regex=True
+)
+if patch_set == "cmb":
+    results_df["lobule"] = results_df["label_name"].str.replace(
+        r"-\d+$", "", regex=True
+    )
+else:
+    # Poisson patches are named by their center vertex. The subject meshes share the
+    # vertex numbering of the atlas, so the CMB patch containing the center vertex
+    # gives the lobule.
+    vertex_lobule = np.empty(n_vertices, dtype=object)
+    for label, lobule in zip(cmb_labels, cmb_lobules):
+        vertex_lobule[label.vertices] = lobule
+    results_df["lobule"] = vertex_lobule[results_df["label_name"].astype(int)]
+assert results_df["lobule"].notna().all(), "Patch center outside the CMB patches."
 # Fixed order for groupbys and plots
 results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
 results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
@@ -262,22 +288,11 @@ save_fig(fig, "cortex_peaks")
 plt.show()
 
 # %% Median per-patch difference by lobule, pooled over subjects
-with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
-    cerebellum_geo = pickle.load(f)
-
 # Patches of every subject (the Poisson patches differ between subjects).
 patches_df = results_df.drop_duplicates(["subject", "patch_idx"])
 # Mean number of patches per subject in each lobule.
 patches_per_lobule = patches_df["lobule"].value_counts() / len(subjects)
 # Lobules in CMB patch order.
-cmb_lobules = pd.Series(
-    [
-        label.name
-        for label in cerebellum_geo["dw_data"][
-            f"labels {simulation_cerebellum_subsampling}"
-        ]
-    ]
-).str.replace(r"-\d+$", "", regex=True)
 lobule_order = [
     lobule for lobule in cmb_lobules.unique() if lobule in patches_per_lobule.index
 ]
@@ -316,9 +331,6 @@ plt.show()
 # patches overlap, NaN where there is no patch), then the median over subjects is
 # taken for each vertex. For the CMB patches, which split the mesh and are the same
 # for every subject, this is the median over subjects of each patch.
-n_vertices = len(
-    cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_verts"]
-)
 patch_vertices = patches_df.set_index(["subject", "patch_idx"])["patch_vertices"]
 
 
