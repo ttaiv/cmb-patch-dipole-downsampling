@@ -19,7 +19,9 @@ from config import (
     get_localization_results_file,
     get_source_estimate_file,
     methods,
+    patch_set,
     simulated_stc_dir,
+    simulation_patches_file,
     subject,
 )
 
@@ -284,11 +286,8 @@ print(
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
-cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
-    cb_data=cerebellum_geo,
-    subsampling=cerebellum_subsampling,
-    set_hemi_cerebellum=False,
-    copy_labels=False,
+cerebellum_labels = helpers.load_simulation_patches(
+    patch_set, cmb_dir, cerebellum_subsampling, simulation_patches_file
 )
 
 fwd_gt = mne.read_forward_solution(forward_3_layer_file)
@@ -366,7 +365,7 @@ distance_from_center = results_full.loc[patch_idx, "dist_from_center"]
 print(f"Patch {patch_idx}: Distance from center = {distance_from_center * 1000:.2f} mm")
 
 estimate_full = mne.read_source_estimate(
-    source_estimates_dir / method / "full" / f"patch_{patch_idx}_{method}_full-stc.h5"
+    get_source_estimate_file(method, "full", patch_idx)
 )
 assert isinstance(estimate_full, mne.SourceEstimate)
 

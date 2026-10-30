@@ -10,6 +10,15 @@ subjects_dir = _base_dir / "freesurfer"
 cmb_dir = Path("/u/69/taivait1/unix/cmb_data")
 # SUBJECT environment variable overrides the default
 subject = os.environ.get("SUBJECT", "sub-s02y2")
+# Patches simulated as ground truth, overridden by the PATCH_SET environment variable:
+# "cmb" = CMB atlas patches (the same ones the dipole source space is fitted to),
+# "poisson" = Poisson disc sampled patches, independent of the CMB patches.
+# The dipole source space always uses the CMB patches.
+patch_set = os.environ.get("PATCH_SET", "poisson")
+assert patch_set in ("cmb", "poisson"), f"Unknown patch set {patch_set!r}"
+# Simulation and result outputs of the Poisson patches go to a "poisson" subdirectory,
+# the CMB ones keep their original paths.
+_patch_set_subdir = Path() if patch_set == "cmb" else Path("poisson")
 
 _meg_dir = _base_dir / "megdata" / subject
 raw_rest_file = (
@@ -49,6 +58,12 @@ reject = {
 # Simulation parameters
 nave = 200
 source_current_density = 1e-3  # Am/m^2
+# Poisson disc simulation patches, sampled separately for each subject.
+# Radius 7.5 mm gives about the area of a CMB patch (~150 mm^2).
+n_poisson_patches = 1000
+poisson_patch_radius = 7.5  # mm
+poisson_patch_spacing = 7.5  # mm, minimum geodesic distance between patch centers
+poisson_patch_seed = int(subject[5:7])  # from the subject number, e.g. 2 for sub-s02y2
 
 # Output files
 src_file = (
@@ -96,12 +111,14 @@ inverse_dipole_file = (
     _inverse_dir / f"{subject}_{cortex_spacing}_dipole_1_layer_inv.fif"
 )
 
-_simulation_dir = _base_dir / "simulation" / subject
+_simulation_dir = _base_dir / "simulation" / subject / _patch_set_subdir
+# Poisson simulation patches (list of mne.Label), only for patch_set "poisson".
+simulation_patches_file = _simulation_dir / f"{subject}_simulation_patches.joblib"
 simulated_stc_dir = _simulation_dir / "stc"
 simulated_evoked_file = _simulation_dir / f"{subject}_simulated_{nave}_ave.fif"
 simulate_evoked_clean_file = _simulation_dir / f"{subject}_clean_{nave}_ave.fif"
 
-_results_dir = _base_dir / "results" / subject
+_results_dir = _base_dir / "results" / subject / _patch_set_subdir
 snr_file = _results_dir / f"{subject}_snr.csv"
 _source_estimates_dir = _results_dir / "source_estimates"
 
@@ -129,6 +146,7 @@ def get_localization_results_file(
         _base_dir
         / "results"
         / subject
+        / _patch_set_subdir
         / f"{subject}_localization_results_{method}_{src_type}.parquet"
     )
 
@@ -139,10 +157,13 @@ subjects_file = Path(__file__).parent / "subjects.txt"
 excluded_subjects = ["sub-s01y1"]
 # Localization results of all subjects, methods and source spaces in one file.
 merged_localization_results_file = (
-    _base_dir / "results" / "all_subjects_localization_results.parquet"
+    _base_dir
+    / "results"
+    / _patch_set_subdir
+    / "all_subjects_localization_results.parquet"
 )
 # Figures of the group analysis.
-group_plots_dir = Path(__file__).parent / "plots" / "group"
+group_plots_dir = Path(__file__).parent / "plots" / "group" / _patch_set_subdir
 
 
 overwrite = False

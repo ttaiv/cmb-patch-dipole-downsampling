@@ -1,6 +1,5 @@
 # %% Imports
 import os
-import pickle
 
 import mne
 import pandas as pd
@@ -17,6 +16,8 @@ from config import (
     get_source_estimate_file,
     methods,
     overwrite,
+    patch_set,
+    simulation_patches_file,
 )
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"
@@ -84,13 +85,10 @@ helpers.check_outputs_do_not_exist(
 )
 
 # %% Load data.
-with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
-    cerebellum_geo = pickle.load(f)
-
-cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
-    cerebellum_geo, cerebellum_subsampling, set_hemi_cerebellum=False, copy_labels=True
+# Simulated patches, in the same order as the simulated evokeds and source estimates.
+cerebellum_labels = helpers.load_simulation_patches(
+    patch_set, cmb_dir, cerebellum_subsampling, simulation_patches_file
 )
-del cerebellum_geo  # free memory
 
 fwd_dipole = mne.read_forward_solution(forward_dipole_file)
 fwd_full = mne.read_forward_solution(forward_1_layer_file)

@@ -18,7 +18,7 @@ from config import (
     forward_1_layer_file,
     subject,
 )
-from patch_sampling import get_neighbors_within_radius, sample_sources
+from patch_sampling import sample_patches
 
 os.environ["QT_QPA_PLATFORM"] = "xcb"  # compatibility with Linux wayland
 
@@ -27,7 +27,7 @@ os.environ["QT_QPA_PLATFORM"] = "xcb"  # compatibility with Linux wayland
 radius = 5
 seed_spacing = 5
 n_patches = 700
-random_seed = int(subject[5:7])  # same seed rule as PoissonDiscPatches
+random_seed = int(subject[5:7])  # same seed rule as poisson_patch_seed in config.py
 
 # %% Load cerebellum source space.
 src = mne.read_forward_solution(forward_1_layer_file, verbose=False)["src"]
@@ -60,8 +60,7 @@ def compute_geodesic_distances(src_space: dict, dist_limit: float) -> csr_array:
 
 # Recompute if radius or seed_spacing grows beyond the limit.
 dist_limit = max(radius, seed_spacing) / 1000 + 0.001
-cb["dist"] = compute_geodesic_distances(cb, dist_limit)
-cb["dist_limit"] = np.array([dist_limit], np.float32)
+dist_matrix = compute_geodesic_distances(cb, dist_limit)
 
 # Area of each source, indexed by vertex number (unused vertices have area 0).
 area = np.zeros(cb["np"])
@@ -70,11 +69,16 @@ total_area = area.sum()
 print(f"Cerebellar surface area: {total_area * 1e4:.0f} cm^2")
 
 # %% Sample patches and compute their coverage.
-assert cb["dist_limit"][0] >= max(radius, seed_spacing) / 1000, "Recompute distances!"
-centers = sample_sources(
-    cb, num_samples=n_patches, random_seed=random_seed, spacing=seed_spacing
+labels = sample_patches(
+    cb,
+    dist_matrix,
+    n_patches,
+    subject,
+    radius=radius,
+    seed_spacing=seed_spacing,
+    random_seed=random_seed,
 )
-patches = [get_neighbors_within_radius(c, radius, cb["dist"]) for c in centers]
+patches = [label.vertices for label in labels]
 
 # Number of patches each vertex belongs to.
 counts = np.zeros(cb["np"], dtype=int)
@@ -120,10 +124,9 @@ plt.show()
 
 
 # %% Maximum number of patches that fit at this spacing (saturated sampling).
-def max_patches(src_space: dict, spacing: float, seed: int) -> int:
+def max_patches(src_space: dict, dist: csr_array, spacing: float, seed: int) -> int:
     """Add random candidates until none is spacing (mm) away from all centers."""
     rng = np.random.default_rng(seed)
-    dist = src_space["dist"]
     blocked = np.zeros(src_space["np"], dtype=bool)
     n = 0
     for v in src_space["vertno"][rng.permutation(src_space["nuse"])]:
@@ -137,6 +140,6 @@ def max_patches(src_space: dict, spacing: float, seed: int) -> int:
 
 
 print(
-    f"At most ~{max_patches(cb, seed_spacing, random_seed)} patches fit at "
+    f"At most ~{max_patches(cb, dist_matrix, seed_spacing, random_seed)} patches fit at "
     f"{seed_spacing} mm spacing (n_patches above must stay well below this)"
 )

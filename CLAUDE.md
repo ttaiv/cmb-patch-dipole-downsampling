@@ -29,15 +29,15 @@ Top-level scripts are run in order for the subject set in `config.py`; each read
 7. `fit_dipoles.py` – for each cerebellar patch, activate it in the one-layer magnetometer forward and fit a position-restricted dipole (`dipole.activate_patch_and_fit_dipole_with_pos_restriction`); saves a list of `PosRestrictedDipoleFitResult` with joblib.
 8. `make_dipole_forward.py` – `helpers.convert_to_dipole_source_space` replaces the cerebellum source space with one source per fitted dipole (vertex = dipole location, normal = dipole moment), then builds its forward.
 9. `make_inverse_operators.py` – inverse operators for the full and dipole forwards with area-scaled source priors (`source_cov`).
-10. `simulate_stc_and_evoked.py` – per-patch ground truth with the three-layer forward (amplitude = vertex area × current density), plus averaged resting-state noise epochs.
-11. `calculate_snr.py` – SNR per simulated patch (not in README list; run after step 10).
+10. `make_simulation_patches.py` – only for `PATCH_SET=poisson`: geodesic distances on the forward's cerebellar sources (`patch_sampling.compute_geodesic_distances`, ~1.5 min), then `patch_sampling.sample_patches` (1000 patches, 7.5 mm radius and center spacing, seed from the subject number); labels are named `<CMB lobule of the center>-<center vertex>` and saved with joblib to `simulation_patches_file`.
+11. `simulate_stc_and_evoked.py` – per-patch ground truth with the three-layer forward (amplitude = vertex area × current density), plus averaged resting-state noise epochs.
 12. `source_estimate.py` – apply both inverses with every method in `config.methods`, crop to peak, save as h5.
 13. `make_result_df.py` – peak-vertex distance to patch center/surface → one parquet per method and source space.
 14. `analyze_results.py` – plots and statistics for one subject (outputs in `plots/`, which is not split by subject).
 15. `merge_subject_results.py` – concatenates all subjects' result parquets (`subjects.txt`) into `merged_localization_results_file`.
 16. `analyze_merged_results.py` – group-level tables, subject-level Wilcoxon tests (dipole vs. full) and figures (saved to `plots/group/`), leaving out `config.excluded_subjects` (currently `sub-s01y1`, whose localization is broken).
 
-`helpers.py` and `dipole.py` are the shared libraries; everything else is a pipeline script.
+`helpers.py`, `dipole.py` and `patch_sampling.py` are the shared libraries; `check_patch_coverage*.py` are interactive checks of the Poisson patch coverage; everything else is a pipeline script. `calculate_snr.py` (SNR per simulated patch) is not currently part of the pipeline: don't run it as a step or include it in pipeline runs. It loads all simulated and clean evokeds at once (~15 GB for 1000 patches).
 
 ## Key conventions and pitfalls
 
@@ -49,4 +49,7 @@ Top-level scripts are run in order for the subject set in `config.py`; each read
 - Patch order vs. source order: the per-patch lists (cerebellum labels, dipole fit results, simulated evokeds, `patch_{i}` files) are in patch/label order, but MNE sorts source-space vertices by vertex number. Anything per-patch mapped onto the dipole forward must be reordered with `np.argsort(dipole_cerebellum_idx)` (see `make_inverse_operators.py`). Getting this wrong silently mismatches areas/priors to sources.
 - `mindist` in the forward drops cerebellar sources near the inner skull (61 of ~100k for `sub-s02y2`, no patch emptied). If a patch loses all its sources for a new subject, the patch-restricted fit returns `None` and later steps break; check sources per patch after making the forward.
 - Cerebellar patches come from `helpers.get_subsampled_cerebellum_labels(cerebellum_geo, cerebellum_subsampling, ...)`; the subsampling (`"dense"`) must match the source space.
-- Units are SI (meters, Am); distances are converted to mm only for printing/plotting.
+- Two patch sets: the CMB atlas patches (815, same for every subject) always define the patch-dipole source space (steps 7–9). The patches simulated as ground truth (steps 10–16) are chosen with `patch_set` in `config.py` (`PATCH_SET` env var, default `"poisson"`): `"poisson"` = per-subject Poisson disc patches (overlapping, ~84% coverage, `patch_idx` does not correspond across subjects), `"cmb"` = the CMB patches. Load them with `helpers.load_simulation_patches`. Poisson outputs go to a `poisson/` subdirectory (`_patch_set_subdir`) of the simulation, results and group plot paths; CMB outputs keep the original paths. `run_pipeline.sh` log names don't include the patch set.
+- Every subject's dense cerebellar mesh has the CMB atlas topology (same vertex numbering and triangles), which is why CMB labels and lobules apply to every subject. The atlas mesh itself (`cerebellum_geo["dw_data"]["dense_verts"]`) is not in mm.
+- `mne.add_source_space_distances` needs a dense `nuse × nuse` array (~40 GB for the dense cerebellum); use `patch_sampling.compute_geodesic_distances`, which gives the same sparse `src["dist"]`. Sparse `dist` does not store the diagonal (distance 0).
+- Units are SI (meters, Am); distances are converted to mm only for printing/plotting. Exceptions: `mindist` and the Poisson patch radius/spacing are given in mm in `config.py` (`patch_sampling` converts them).

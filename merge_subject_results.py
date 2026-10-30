@@ -7,6 +7,7 @@ from config import (
     merged_localization_results_file,
     methods,
     overwrite,
+    patch_set,
     subjects_file,
 )
 
@@ -32,11 +33,17 @@ for subject in subjects:
 
 results_df = pd.concat(results_list, ignore_index=True)
 
-# %% Every subject should have the same patches for each method and source space.
+# %% Each subject should have the same patches for each method and source space.
 patches_per_group = results_df.groupby(["subject", "method", "src_type"])[
     "label_name"
 ].agg(tuple)
-assert patches_per_group.nunique() == 1, "Patches differ between result files."
+assert (patches_per_group.groupby("subject").nunique() == 1).all(), (
+    "Patches differ between the result files of a subject."
+)
+# The CMB patches are the same for every subject, the Poisson patches are sampled
+# separately for each subject.
+if patch_set == "cmb":
+    assert patches_per_group.nunique() == 1, "Patches differ between subjects."
 
 # %% Save.
 results_df.to_parquet(merged_localization_results_file, index=False)
