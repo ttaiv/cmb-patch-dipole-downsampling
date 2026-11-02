@@ -88,8 +88,8 @@ _ = raw.compute_psd(fmax=130.0).plot()
 estimated_rank = estimate_meg_rank(raw)
 if estimated_rank != rank_before_ica_estimated - len(ica.exclude):
     raise ValueError(
-        f"Rank after ICA ({estimated_rank}) does not match expected rank "
-        f"({rank_before_ica - len(ica.exclude)})."
+        f"ICA did not lower the estimated rank by the number of excluded components: "
+        f"{estimated_rank} != {rank_before_ica_estimated} - {len(ica.exclude)}"
     )
 
 final_rank = rank_before_ica - len(ica.exclude)
@@ -117,6 +117,8 @@ with open(cleaned_rank_file, "w") as f:
             "rank": {"meg": final_rank},  # MNE functions take rank in this format
             "rank_before_ica": {"meg": rank_before_ica},
             "ica_exclude": [int(x) for x in ica.exclude],
+            "rank_before_ica_info": {"meg": rank_before_ica_theoretical},
+            "rank_before_ica_estimated": {"meg": rank_before_ica_estimated},
         },
         f,
     )
