@@ -141,8 +141,9 @@ for method in methods:
             fwd_src=fwd_dipole["src"],
             src_patch_dense=src_simulation_cerebellum,
         )
-        results_full.append(result_full)
-        results_dipole.append(result_dipole)
+        # The patch index links the row to the per-patch simulation and estimate files.
+        results_full.append({"patch_idx": patch_idx} | result_full)
+        results_dipole.append({"patch_idx": patch_idx} | result_dipole)
 
     pd.DataFrame(results_full).to_parquet(
         get_localization_results_file(method, "full"), index=False
