@@ -18,7 +18,7 @@ from config import (
 
 
 # %% Helper function to computer rank.
-def compute_robust_meg_rank(raw) -> int:
+def estimate_meg_rank(raw) -> int:
     """Return the MEG rank, estimated two ways with MNE and cross-checked."""
     # Remove the mean from each channel to ensure that covariance and data-based rank
     # estimates agree.
@@ -65,8 +65,15 @@ raw = raw.filter(l_freq=l_freq, h_freq=h_freq, n_jobs=-1).notch_filter(
 )
 
 # %% Compute rank before ICA.
-rank_before_ica = compute_robust_meg_rank(raw)
-print(f"Data rank before ICA: {rank_before_ica}")
+rank_before_ica_estimated = estimate_meg_rank(raw)
+rank_before_ica_theoretical = mne.compute_rank(raw, rank="info")["meg"]
+
+print(f"Rank before ICA (estimated): {rank_before_ica_estimated}")
+print(f"Rank before ICA (theoretical, from info): {rank_before_ica_theoretical}")
+
+# Choose the rank defensively as the minimum of the estimated and theoretical ranks.
+rank_before_ica = min(rank_before_ica_estimated, rank_before_ica_theoretical)
+print(f"Choosing minimum of estimated and theoretical: {rank_before_ica}")
 
 # %% Apply ICA to remove artifacts.
 ica.apply(raw)
@@ -75,15 +82,18 @@ ica.apply(raw)
 raw.plot()
 _ = raw.compute_psd(fmax=130.0).plot()
 
-# %% Compute rank after ICA and check that it matches the expected rank.
-rank = compute_robust_meg_rank(raw)
-print(f"Data rank after preprocessing: {rank}")
+# %% Compute rank after ICA by lowering it by the number of excluded components.
 
-if rank != rank_before_ica - len(ica.exclude):
+# Check that the estimated rank is lowered by the number of excluded ICA components.
+estimated_rank = estimate_meg_rank(raw)
+if estimated_rank != rank_before_ica_estimated - len(ica.exclude):
     raise ValueError(
-        f"Rank after ICA ({rank}) does not match expected rank "
+        f"Rank after ICA ({estimated_rank}) does not match expected rank "
         f"({rank_before_ica - len(ica.exclude)})."
     )
+
+final_rank = rank_before_ica - len(ica.exclude)
+print("Final rank after ICA:", final_rank)
 
 # %% Split data to half.
 # Other half is used to estimate noise covariance matrix for inverse model and the other to simulate resting state noise.
@@ -104,7 +114,7 @@ second_half.save(
 with open(cleaned_rank_file, "w") as f:
     json.dump(
         {
-            "rank": {"meg": rank},  # MNE functions take rank in this format
+            "rank": {"meg": final_rank},  # MNE functions take rank in this format
             "rank_before_ica": {"meg": rank_before_ica},
             "ica_exclude": [int(x) for x in ica.exclude],
         },
