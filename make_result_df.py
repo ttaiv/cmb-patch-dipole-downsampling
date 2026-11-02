@@ -3,10 +3,10 @@ import os
 
 import joblib
 import mne
+import numpy as np
 import pandas as pd
 from tqdm import tqdm
 
-import dipole
 import helpers
 from config import (
     forward_1_layer_file,
@@ -46,6 +46,26 @@ def get_peak_vertex_and_amplitude(estimate: mne.SourceEstimate):
     return peak_vertex, source_space, peak_time, estimate.data[peak_row_idx, 0]
 
 
+def get_peak_distances_to_patch(
+    peak_pos: np.ndarray, label: mne.Label, src_patch_dense: dict
+) -> tuple[float, float]:
+    """Get the Euclidean distances (m) from the peak to the patch seed and patch.
+
+    The patch is named by its seed (center) vertex, and its vertices index the
+    simulation (dense) cerebellum src_patch_dense. The distance to the patch is the
+    distance to its closest vertex. The peak is on the inverse mesh, whose vertices
+    don't coincide with the simulation ones, so it is never exactly 0.
+    """
+    rr = src_patch_dense["rr"]
+    assert isinstance(label.name, str)
+    seed_vertex = int(label.name)
+
+    dist_from_seed = np.linalg.norm(rr[seed_vertex] - peak_pos)
+    dist_from_patch = np.linalg.norm(rr[label.vertices] - peak_pos, axis=1).min()
+
+    return float(dist_from_seed), float(dist_from_patch)
+
+
 def evaluate_source_estimate(
     estimate: mne.SourceEstimate, label: mne.Label, fwd_src: dict, src_patch_dense: dict
 ) -> dict:
@@ -55,21 +75,23 @@ def evaluate_source_estimate(
     space_idx = 0 if source_space == "cortex" else 1
     peak_pos = fwd_src[space_idx]["rr"][peak_vertex, :]
 
-    dist_from_center, dist_from_surf, label_center = dipole.evaluate_dipole_position(
-        dipole_pos=peak_pos,
-        label=label,
-        fwd_src=src_patch_dense,
+    dist_from_seed, dist_from_patch = get_peak_distances_to_patch(
+        peak_pos, label, src_patch_dense
     )
+    seed_vertex = int(label.name)  # pyright: ignore[reportArgumentType]
     return {
-        "label_name": label.name,
+        # info about the patch
+        "seed_vertex": seed_vertex,
+        "seed_pos": src_patch_dense["rr"][seed_vertex],
         "patch_vertices": label.vertices,
+        # info about the source estimate
         "peak_vertex": peak_vertex,
-        "source_space": source_space,
+        "peak_source_space": source_space,  # cerebellum or cortex
         "peak_amplitude": peak_amplitude,
         "peak_pos": peak_pos,
-        "dist_from_center": dist_from_center,
-        "dist_from_surf": dist_from_surf,
-        "label_center": label_center,
+        # error metrics
+        "dist_from_seed": dist_from_seed,
+        "dist_from_patch": dist_from_patch,
     }
 
 
@@ -128,3 +150,5 @@ for method in methods:
     pd.DataFrame(results_dipole).to_parquet(
         get_localization_results_file(method, "dipole"), index=False
     )
+
+# %%
