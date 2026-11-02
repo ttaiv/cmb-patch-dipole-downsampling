@@ -180,7 +180,7 @@ def get_subject_wide(method: str, value: str) -> pd.DataFrame:
 
 stats_rows = []
 for method in methods:
-    for value in [*(f"median_{key}_mm" for key in metrics), "cortex_pct"]:
+    for value in [*(f"median_{key}_mm" for key in metrics), "cerebellum_pct"]:
         wide = get_subject_wide(method, value)
         diff = wide["dipole"] - wide["full"]
         test = wilcoxon(wide["dipole"], wide["full"])
@@ -292,7 +292,7 @@ for key in metrics:
     save_fig(fig, f"paired_difference_by_subject_{key}")
 plt.show()
 
-# %% Peaks in cortex per subject
+# %% Peaks in cerebellum per subject
 fig, axes = plt.subplots(
     len(methods), 1, figsize=(9, 3.5 * len(methods)), sharex=True, squeeze=False
 )
@@ -300,21 +300,21 @@ for ax, method in zip(axes[:, 0], methods):
     sns.barplot(
         data=subject_df[subject_df["method"] == method],
         x="subject",
-        y="cortex_pct",
+        y="cerebellum_pct",
         order=subjects,
         hue="src_label",
         hue_order=hue_order,
         palette=pal,
         ax=ax,
     )
-    p = stats_df.loc[(method, "cortex_pct"), "p"]
-    ax.set_title(f"{method}: peaks in cortex (Wilcoxon p = {p:.3g})")
+    p = stats_df.loc[(method, "cerebellum_pct"), "p"]
+    ax.set_title(f"{method}: peaks in cerebellum (Wilcoxon p = {p:.3g})")
     ax.set_xlabel("")
-    ax.set_ylabel("Peaks in cortex (%)")
+    ax.set_ylabel("Peaks in cerebellum (%)")
     ax.legend(title=None)
 axes[-1, 0].tick_params(axis="x", rotation=45)
 fig.tight_layout()
-save_fig(fig, "cortex_peaks")
+save_fig(fig, "cerebellum_peaks")
 plt.show()
 
 # %% Median per-patch difference by lobule, pooled over subjects
