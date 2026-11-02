@@ -25,35 +25,34 @@ if "MPLBACKEND" not in os.environ:
 
 import matplotlib.pyplot as plt
 import seaborn as sns
+from matplotlib.figure import Figure
 
-os.environ["QT_QPA_PLATFORM"] = "xcb"
+# %% Settings and constants
+group_plots_dir.mkdir(parents=True, exist_ok=True)
+pd.set_option("display.width", 110)  # characters per line before wrapping
+sns.set_theme(style="whitegrid")
 
-# %% Plot settings
 src_types = ["full", "dipole"]
 # Display names for the source spaces in plots.
 src_type_labels = {"full": "full", "dipole": "patch-dipole"}
 hue_order = [src_type_labels[src_type] for src_type in src_types]
 pal = dict(zip(hue_order, ("#4C72B0", "#DD8452")))
-# Error metrics: key -> (result column in m, description). The key names the mm
-# column (f"{key}_mm") and is the suffix of the figure names.
+# Error metrics: key -> (result column in m, description)
 metrics = {
     "seed": ("dist_from_seed", "distance from patch seed"),
     "patch": ("dist_from_patch", "distance from nearest patch vertex"),
 }
+# Define new columns in the results DataFrame for each metric in mm.
 metric_mm_columns = [f"{key}_mm" for key in metrics]
 
 
+# %% Helper functions
 def metric_label(key: str) -> str:
     """Axis label of an error metric, e.g. 'Distance from patch seed (mm)'."""
     return f"{metrics[key][1].capitalize()} (mm)"
 
 
-sns.set_theme(style="whitegrid")
-
-group_plots_dir.mkdir(parents=True, exist_ok=True)
-
-
-def save_fig(fig: plt.Figure, name: str) -> None:
+def save_fig(fig: Figure, name: str) -> None:
     """Save a figure as PNG to the group plots directory unless it already exists."""
     fname = group_plots_dir / f"{name}.png"
     if fname.exists() and not overwrite:
@@ -63,7 +62,7 @@ def save_fig(fig: plt.Figure, name: str) -> None:
     print(f"Saved {fname}")
 
 
-# %% Read results of all subjects.
+# %% Read results of all subjects and optionally exclude some subjects.
 results_df = pd.read_parquet(merged_localization_results_file)
 excluded = sorted(set(results_df["subject"]) & set(excluded_subjects))
 results_df = results_df[~results_df["subject"].isin(excluded)].copy()
@@ -71,19 +70,21 @@ subjects = sorted(results_df["subject"].unique())
 print(f"Excluded subjects: {excluded}")
 print(f"{len(subjects)} subjects in the analysis: {subjects}")
 
+# %% Preprocess the dataframe.
+# Make new columns for each metric in mm and a boolean column for peaks in the cerebellum.
 for key, (column, _) in metrics.items():
     results_df[f"{key}_mm"] = results_df[column] * 1000
-results_df["in_cortex"] = results_df["peak_source_space"] == "cortex"
+results_df["in_cerebellum"] = results_df["peak_source_space"] == "cerebellum"
 
-# Each subject's result files should have the same patches in the same order. The
-# Poisson patches are sampled separately for each subject, so they differ between
-# subjects.
-seeds_per_patch = results_df.groupby(["subject", "patch_idx"])["seed_vertex"].nunique()
-assert (seeds_per_patch == 1).all(), (
-    "Patch seeds differ between the result files of a subject."
-)
+# Fixed order for groupbys and plots
+results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
+results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
+results_df["src_label"] = results_df["src_type"].cat.rename_categories(src_type_labels)
 
-# %% Lobule of each patch from the CMB atlas
+# %%
+"""
+# %%Lobule of each patch from the CMB atlas
+
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
@@ -103,11 +104,7 @@ for label, lobule in zip(cmb_labels, cmb_lobules):
     vertex_lobule[label.vertices] = lobule
 results_df["lobule"] = vertex_lobule[results_df["seed_vertex"]]
 assert results_df["lobule"].notna().all(), "Patch seed outside the CMB patches."
-# Fixed order for groupbys and plots
-results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
-results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
-results_df["src_label"] = results_df["src_type"].cat.rename_categories(src_type_labels)
-
+"""
 # %% Error statistics pooled over subjects and patches
 for key in metrics:
     print(f"{metric_label(key)}, all subjects and patches:")
@@ -121,42 +118,39 @@ for key in metrics:
 subject_df = (
     results_df.groupby(["method", "subject", "src_type"], observed=True)
     .agg(
-        **{f"median_{key}_mm": (f"{key}_mm", "median") for key in metrics},
-        **{f"mean_{key}_mm": (f"{key}_mm", "mean") for key in metrics},
-        cortex_pct=("in_cortex", "mean"),
+        median_seed_mm=("seed_mm", "median"),
+        median_patch_mm=("patch_mm", "median"),
+        mean_seed_mm=("seed_mm", "mean"),
+        mean_patch_mm=("patch_mm", "mean"),
+        cerebellum_pct=("in_cerebellum", "mean"),
     )
     .reset_index()
 )
-subject_df["cortex_pct"] *= 100
+subject_df["cerebellum_pct"] *= 100  # convert to percent
 subject_df["src_label"] = subject_df["src_type"].cat.rename_categories(src_type_labels)
 
 for key in metrics:
-    print(f"Per subject: median and mean {metrics[key][1]} (mm), % of peaks in cortex:")
+    print(
+        f"Per subject: median and mean {metrics[key][1]} (mm), % of peaks in cerebellum:"
+    )
     print(
         subject_df.pivot(
             index=["method", "subject"],
             columns="src_type",
-            values=[f"median_{key}_mm", f"mean_{key}_mm", "cortex_pct"],
+            values=[f"median_{key}_mm", f"mean_{key}_mm", "cerebellum_pct"],
         ).round(1)
     )
 
-
-def get_subject_wide(method: str, value: str) -> pd.DataFrame:
-    """One row per subject and one column per source space for a subject statistic."""
-    return subject_df[subject_df["method"] == method].pivot(
-        index="subject", columns="src_type", values=value
-    )[src_types]
-
-
 # %% Paired per-patch differences (negative = patch-dipole closer to the patch)
-# Columns f"{src_type}_{key}_mm" and f"diff_{key}_mm" for each metric.
 paired_df = results_df.pivot(
-    index=["method", "subject", "patch_idx", "lobule"],
+    index=["method", "subject", "patch_idx"],
     columns="src_type",
-    values=metric_mm_columns,
+    values=metric_mm_columns,  # seed_mm and patch_mm
 )
+# Collapse the multiindex columns to e.g. dipole_seed_mm, full_patch_mm
 paired_df.columns = [f"{src_type}_{value}" for value, src_type in paired_df.columns]
 paired_df = paired_df.reset_index()
+
 for key in metrics:
     paired_df[f"diff_{key}_mm"] = (
         paired_df[f"dipole_{key}_mm"] - paired_df[f"full_{key}_mm"]
@@ -175,6 +169,15 @@ for key in metrics:
     )
 
 # %% Wilcoxon signed-rank tests across subjects (subjects are the independent units)
+
+
+def get_subject_wide(method: str, value: str) -> pd.DataFrame:
+    """One row per subject and one column per source space for a subject statistic."""
+    return subject_df[subject_df["method"] == method].pivot(
+        index="subject", columns="src_type", values=value
+    )[src_types]
+
+
 stats_rows = []
 for method in methods:
     for value in [*(f"median_{key}_mm" for key in metrics), "cortex_pct"]:

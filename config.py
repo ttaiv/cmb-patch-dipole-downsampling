@@ -158,7 +158,7 @@ merged_localization_results_file = (
     _base_dir / "results" / "all_subjects_localization_results.parquet"
 )
 # Figures of the group analysis.
-group_plots_dir = Path(__file__).parent / "plots" / "group"
+group_plots_dir = Path(__file__).parent / "plots" / "poisson_group"
 
 
 overwrite = False
