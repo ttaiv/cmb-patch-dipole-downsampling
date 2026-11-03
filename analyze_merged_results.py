@@ -411,6 +411,14 @@ panel_labels = {
 diff_label = "Patch-dipole − full (mm)"
 
 
+def get_color_map(name: str, diff_lim: float) -> tuple[str, tuple[float, float]]:
+    """Color map and limits of a column: the errors share one, the differences have
+    their own (symmetric, ±diff_lim)."""
+    if name == "diff":
+        return "bwr", (-diff_lim, diff_lim)
+    return "viridis", error_clim
+
+
 def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None:
     """Draw per-vertex data of the dense cerebellum on the flatmap in ax.
 
@@ -439,7 +447,7 @@ def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None
 
 
 patch_values = paired_df.set_index(["method", "subject", "patch_idx"])
-# Per-vertex data and color maps of each metric, reused by the 3D views.
+# Per-vertex data and difference color limit of each metric, reused by the 3D views.
 vertex_data = {}
 for key in metrics:
     # Flatmaps of the full and patch-dipole errors and of their difference.
@@ -456,14 +464,7 @@ for key in metrics:
     # Symmetric color limits for the differences, shared by the methods.
     all_diffs = np.concatenate([flatmap_data[(method, "diff")] for method in methods])
     diff_lim = np.ceil(np.nanpercentile(np.abs(all_diffs), 95))
-    # Color map and limits of each column: the errors share one, the differences
-    # have their own.
-    color_maps = {
-        "full": ("viridis", error_clim),
-        "dipole": ("viridis", error_clim),
-        "diff": ("bwr", (-diff_lim, diff_lim)),
-    }
-    vertex_data[key] = (flatmap_data, color_maps)
+    vertex_data[key] = (flatmap_data, diff_lim)
 
     # Rows: methods, columns: full, patch-dipole, difference.
     fig, axes = plt.subplots(
@@ -475,15 +476,15 @@ for key in metrics:
     )
     for row, method in enumerate(methods):
         for col, (name, label) in enumerate(panel_labels.items()):
-            cmap, clim = color_maps[name]
+            cmap, clim = get_color_map(name, diff_lim)
             ax = axes[row, col]
             draw_flatmap(ax, flatmap_data[(method, name)], cmap, Normalize(*clim))
             ax.set_title(f"{method}, {label}")
     for name, colorbar_axes, colorbar_label in [
-        ("full", axes[:, :2], metric_label(key)),
+        ("error", axes[:, :2], metric_label(key)),
         ("diff", axes[:, 2], diff_label),
     ]:
-        cmap, clim = color_maps[name]
+        cmap, clim = get_color_map(name, diff_lim)
         fig.colorbar(
             ScalarMappable(norm=Normalize(*clim), cmap=cmap),
             ax=colorbar_axes,
@@ -503,12 +504,10 @@ def plot_group_3d(
     verts: np.ndarray,
     tris: np.ndarray,
     flatmap_data: dict,
-    color_maps: dict,
-    key: str,
+    diff_lim: float,
     window_title: str,
 ) -> pvqt.BackgroundPlotter:
     """Grouped 3D view of one metric: rows methods, columns full, dipole, difference."""
-    faces = np.column_stack([np.full(len(tris), 3), tris])
     # Columns: full, patch-dipole, their color bar, difference, its color bar.
     panel_cols = {"full": 0, "dipole": 1, "diff": 3}
     plotter = pvqt.BackgroundPlotter(
@@ -523,9 +522,9 @@ def plot_group_3d(
     actors = {}
     for row, method in enumerate(methods):
         for name, col in panel_cols.items():
-            cmap, clim = color_maps[name]
+            cmap, clim = get_color_map(name, diff_lim)
             plotter.subplot(row, col)
-            mesh = pv.PolyData(verts, faces)
+            mesh = pv.PolyData.from_regular_faces(verts, tris)
             mesh.point_data["value_mm"] = flatmap_data[(method, name)]
             actors[name] = plotter.add_mesh(
                 mesh, scalars="value_mm", cmap=cmap, clim=clim, show_scalar_bar=False
@@ -538,12 +537,6 @@ def plot_group_3d(
                 font_size=12,
                 color="black",
             )
-            # Same view as cmb.visualization.plot_normal.
-            plotter.camera.position = (0, -1, 0)
-            plotter.camera.up = (0, 0, 1)
-            plotter.camera.focal_point = mesh.center
-            plotter.reset_camera()
-            plotter.camera.zoom(1.5)  # crop margins
     # Color bars in their own columns (one for the errors, one for the differences).
     # Short titles because the color bar columns are narrow (metric in the window
     # title). They must differ: pyvista shares the color map of bars with one title.
@@ -559,6 +552,14 @@ def plot_group_3d(
             height=0.6,
             width=0.25,
         )
+    # Same view as cmb.visualization.plot_normal. Set on the first panel only:
+    # link_views gives every panel its camera (all panels show the same surface).
+    plotter.subplot(0, 0)
+    plotter.camera.position = (0, -1, 0)
+    plotter.camera.up = (0, 0, 1)
+    plotter.camera.focal_point = pv.PolyData(verts).center
+    plotter.reset_camera()
+    plotter.camera.zoom(1.5)  # crop margins
     plotter.link_views()  # rotate/zoom all panels together
     plotter.render()  # make the Qt render window up to date for the screenshot
     return plotter
@@ -575,14 +576,13 @@ surfaces = {
     "folded": (cb_src["rr"], cb_src["tris"], f"{mesh_subject} mesh"),
 }
 group_plotters = []  # keep references so the windows stay open
-for key, (flatmap_data, color_maps) in vertex_data.items():
+for key, (flatmap_data, diff_lim) in vertex_data.items():
     for surface, (verts, tris, surface_label) in surfaces.items():
         plotter = plot_group_3d(
             verts,
             tris,
             flatmap_data,
-            color_maps,
-            key,
+            diff_lim,
             window_title=f"{metric_label(key)}, median over {len(subjects)} "
             f"subjects, {surface_label}",
         )
