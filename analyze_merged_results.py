@@ -121,26 +121,13 @@ results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
 results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
 results_df["src_label"] = results_df["src_type"].cat.rename_categories(src_type_labels)
 
-# %% Prepare data: lobule of each patch from the CMB atlas
+# %% Prepare data: CMB atlas (flatmap and inflated surface of the dense cerebellum)
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
 n_vertices = len(
     cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_verts"]
 )
-cmb_labels = cerebellum_geo["dw_data"][f"labels {simulation_cerebellum_subsampling}"]
-# Lobules of the CMB patches in patch order: label name without the patch number,
-# e.g. "lh crus I" for "lh crus I-12".
-cmb_lobules = pd.Series([label.name for label in cmb_labels]).str.replace(
-    r"-\d+$", "", regex=True
-)
-# The subject meshes share the vertex numbering of the atlas, so the CMB patch
-# containing the seed vertex of a simulated patch gives its lobule.
-vertex_lobule = np.empty(n_vertices, dtype=object)
-for label, lobule in zip(cmb_labels, cmb_lobules):
-    vertex_lobule[label.vertices] = lobule
-results_df["lobule"] = vertex_lobule[results_df["seed_vertex"]]
-assert results_df["lobule"].notna().all(), "Patch seed outside the CMB patches."
 
 # %% Prepare data: statistics per subject
 subject_df = (
@@ -178,7 +165,7 @@ def get_subject_wide(method: str, value: str) -> pd.DataFrame:
 
 # %% Prepare data: paired per-patch errors (one row per method, subject and patch)
 paired_df = results_df.pivot(
-    index=["method", "subject", "patch_idx", "lobule"],
+    index=["method", "subject", "patch_idx"],
     columns="src_type",
     values="error_mm",
 )
@@ -462,51 +449,6 @@ plot_paired_subject_values(
     "cerebellum_pct", "Peaks in cerebellum (%)", "cerebellum_peaks", metric_suffix=False
 )
 
-# %% Plot: median per-patch difference by lobule, pooled over subjects
-# Patches of every subject (the Poisson patches differ between subjects).
-patches_df = results_df.drop_duplicates(["subject", "patch_idx"])
-# Mean number of patches per subject in each lobule.
-patches_per_lobule = patches_df["lobule"].value_counts() / len(subjects)
-# Lobules in CMB patch order.
-lobule_order = [
-    lobule for lobule in cmb_lobules.unique() if lobule in patches_per_lobule.index
-]
-assert len(lobule_order) == len(patches_per_lobule), "Unknown lobule in results."
-
-# Ends of the shared difference color map: blue = patch-dipole closer, red = full.
-diff_cmap_obj = matplotlib.colormaps[diff_cmap]
-dipole_closer_color, full_closer_color = diff_cmap_obj(0.0), diff_cmap_obj(1.0)
-
-y = np.arange(len(lobule_order))
-fig, axes = plt.subplots(
-    1, len(methods), figsize=(5 * len(methods), 9), sharey=True, squeeze=False
-)
-for ax, method in zip(axes[0], methods):
-    lobule_diff = (
-        paired_df[paired_df["method"] == method]
-        .groupby("lobule")["diff_mm"]
-        .median()
-        .reindex(lobule_order)
-    )
-    colors = [
-        dipole_closer_color if diff < 0 else full_closer_color for diff in lobule_diff
-    ]
-    ax.barh(y, lobule_diff, color=colors)
-    ax.axvline(0, color="black", linewidth=1)
-    # Leave room on both sides of zero so the zero line shows.
-    ax.use_sticky_edges = False
-    ax.margins(x=0.05)
-    ax.set_title(method)
-    ax.set_xlabel(f"Median {diff_name} (mm)")
-axes[0, 0].set_yticks(
-    y, [f"{lobule} ({patches_per_lobule[lobule]:.0f})" for lobule in lobule_order]
-)
-axes[0, 0].invert_yaxis()
-fig.suptitle(metric_label)
-fig.tight_layout()
-save_fig(fig, "lobule_difference")
-plt.show()
-
 # %% Plot: across-subject median on the cerebellar flatmap
 # The subject meshes share the vertex numbering of the dense atlas mesh. Each
 # subject's patch values are spread to the vertices of the patches (mean where
@@ -522,7 +464,10 @@ panel_labels = {
     "dipole": src_type_labels["dipole"],
     "diff": diff_name,
 }
-patch_vertices = patches_df.set_index(["subject", "patch_idx"])["patch_vertices"]
+# Vertices of every subject's patches (the Poisson patches differ between subjects).
+patch_vertices = results_df.drop_duplicates(["subject", "patch_idx"]).set_index(
+    ["subject", "patch_idx"]
+)["patch_vertices"]
 
 
 def patch_values_to_flatmap_data(values: pd.Series) -> np.ndarray:
