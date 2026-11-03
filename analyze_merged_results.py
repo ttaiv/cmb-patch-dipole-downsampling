@@ -5,6 +5,7 @@ import warnings
 
 import cmb
 import matplotlib
+import mne
 import numpy as np
 import pandas as pd
 from scipy.stats import wilcoxon
@@ -17,7 +18,9 @@ from config import (
     methods,
     overwrite,
     simulation_cerebellum_subsampling,
+    simulation_src_file,
 )
+from config import subject as mesh_subject
 
 # Interactive windows unless a backend is set (e.g. MPLBACKEND=Agg for headless runs).
 if "MPLBACKEND" not in os.environ:
@@ -26,6 +29,7 @@ if "MPLBACKEND" not in os.environ:
 import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.figure import Figure
+from pyvista import BasePlotter
 
 # %% Settings and constants
 group_plots_dir.mkdir(parents=True, exist_ok=True)
@@ -59,6 +63,16 @@ def save_fig(fig: Figure, name: str) -> None:
         print(f"Not overwriting existing {fname}")
         return
     fig.savefig(fname, dpi=300, bbox_inches="tight")
+    print(f"Saved {fname}")
+
+
+def save_screenshot(plotter: BasePlotter, name: str) -> None:
+    """Save a 3D view as PNG to the group plots directory unless it already exists."""
+    fname = group_plots_dir / f"{name}.png"
+    if fname.exists() and not overwrite:
+        print(f"Not overwriting existing {fname}")
+        return
+    plotter.screenshot(fname)
     print(f"Saved {fname}")
 
 
@@ -380,6 +394,8 @@ def patch_values_to_flatmap_data(values: pd.Series) -> np.ndarray:
 
 
 patch_values = paired_df.set_index(["method", "subject", "patch_idx"])
+# Per-vertex data and plot settings of each metric, reused by the 3D views.
+vertex_data = {}
 for key in metrics:
     # Flatmaps of the full and patch-dipole errors and of their difference.
     columns = {
@@ -411,6 +427,7 @@ for key in metrics:
             f"Patch-dipole − full {metrics[key][1]} (mm)",
         ),
     ]
+    vertex_data[key] = (flatmap_data, flatmaps)
     for method in methods:
         for name, cmap, clim, title in flatmaps:
             fig = cmb.visualization.plot_flatmap(
@@ -424,5 +441,44 @@ for key in metrics:
             fig.suptitle(f"{method}: {title}\nmedian over {len(subjects)} subjects")
             save_fig(fig, f"flatmap_{method}_{name}_{key}")
 plt.show()
+
+# %% Across-subject median in 3D: inflated atlas and one subject's folded mesh
+# The same per-vertex data as the flatmaps. The folded mesh is the dense cerebellar
+# source space of the config subject, which has the vertex numbering of the atlas.
+cb_src = mne.read_source_spaces(simulation_src_file)[1]
+for key, (flatmap_data, flatmaps) in vertex_data.items():
+    for method in methods:
+        for name, cmap, clim, title in flatmaps:
+            data = flatmap_data[(method, name)]
+            plotters = {
+                "inflated": cmb.visualization.plot_inflated(
+                    cerebellum_geo,
+                    data,
+                    simulation_cerebellum_subsampling,
+                    cmap=cmap,
+                    clim=clim,
+                    show=False,
+                    offscreen=True,
+                ),
+                "folded": cmb.visualization.plot_normal(
+                    src_cerebellum=cb_src,
+                    cerebellum_data=data,
+                    cmap=cmap,
+                    clim=clim,
+                    show=False,
+                    offscreen=True,
+                ),
+            }
+            surfaces = {"inflated": "inflated atlas", "folded": f"{mesh_subject} mesh"}
+            for view, plotter in plotters.items():
+                plotter.add_text(
+                    f"{method}: {title}\n"
+                    f"median over {len(subjects)} subjects, {surfaces[view]}",
+                    position="upper_left",
+                    font_size=12,
+                    color="black",
+                )
+                save_screenshot(plotter, f"{view}_{method}_{name}_{key}")
+                plotter.close()
 
 # %%
