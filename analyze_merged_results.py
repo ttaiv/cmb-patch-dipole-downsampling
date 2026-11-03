@@ -279,6 +279,9 @@ plt.show()
 # %% Paired per-patch errors per subject (one line per patch)
 offset = 0.2  # full at subject tick - offset, patch-dipole at + offset
 jitter = 0.07  # half-width of the random x jitter of the points
+# Fixed y limit (mm) for both methods; the long sLORETA tail (~5% of patches > 50 mm)
+# would squeeze the bulk of the data with a percentile-based limit.
+ymax = 40
 rng = np.random.default_rng(0)
 for key in metrics:
     fig, axes = plt.subplots(
@@ -315,10 +318,14 @@ for key in metrics:
             linewidths=0,
             zorder=3,
         )
-        ax.set_ylim(0, np.percentile(np.concatenate([full, dipole]), 99))
+        errors = np.concatenate([full, dipole])
+        ax.set_ylim(0, ymax)
         ax.set_xticks(np.arange(len(subjects)), subjects)
         p = stats_df.loc[(method, f"median_{key}_mm"), "p"]
-        ax.set_title(f"{method} (Wilcoxon p = {p:.3g}, largest 1% of errors cut off)")
+        ax.set_title(
+            f"{method} (Wilcoxon p = {p:.3g}, {(errors > ymax).sum()} of "
+            f"{len(errors)} points > {ymax:.0f} mm cut off)"
+        )
         ax.set_ylabel(metric_label(key))
         # Color bar without the line transparency so its colors stay readable.
         fig.colorbar(
