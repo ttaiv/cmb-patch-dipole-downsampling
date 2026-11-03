@@ -61,7 +61,7 @@ pal = dict(zip(hue_order, ("#4C72B0", "#DD8452")))
 # Differences are always patch-dipole − full: negative (blue) = patch-dipole closer.
 diff_name = "patch-dipole − full"
 diff_label = f"{diff_name.capitalize()} (mm)"
-diff_cmap = "bwr"
+diff_cmap = "vlag"  # seaborn's blue-white-red diverging map
 
 # The 3D views open blocking pyvista windows; set False for quick or headless runs.
 make_3d_plots = True
@@ -149,7 +149,20 @@ subject_df["src_label"] = subject_df["src_type"].cat.rename_categories(src_type_
 
 
 def get_subject_wide(method: str, value: str) -> pd.DataFrame:
-    """One row per subject and one column per source space for a subject statistic."""
+    """Get a wide-format DataFrame of one subject-level value.
+
+    Example
+    -------
+    >>> wide = get_subject_wide("dSPM", "median_mm")
+    >>> print(wide.head())
+    src_type        full     dipole
+    subject
+    sub-s01y1  13.233143  11.044176
+    sub-s02y2  12.961390  11.399957
+    sub-s03y3  14.804645  12.521134
+    sub-s04y4  14.374120  13.160363
+    sub-s05y1  13.430944  12.031080
+    """
     return subject_df[subject_df["method"] == method].pivot(
         index="subject", columns="src_type", values=value
     )[src_types]
@@ -183,8 +196,8 @@ for method in methods:
                 "median_diff": diff.median(),
                 "n_dipole_lower": int((diff < 0).sum()),
                 "n_subjects": len(diff),
-                "W": test.statistic,
-                "p": test.pvalue,
+                "W": test.statistic,  # pyright: ignore[reportAttributeAccessIssue]
+                "p": test.pvalue,  # pyright: ignore[reportAttributeAccessIssue]
             }
         )
 stats_df = pd.DataFrame(stats_rows).set_index(["method", "measure"])
@@ -276,8 +289,7 @@ for ax, method in zip(axes[:, 0], methods):
         showfliers=False,  # long tails up to ~140 mm would squeeze the boxes
         ax=ax,
     )
-    p = stats_df.loc[(method, "median_mm"), "p"]
-    ax.set_title(f"{method} (Wilcoxon p = {p:.3g}, outliers not shown)")
+    ax.set_title(f"{method} (outliers not shown)")
     ax.set_xlabel("")
     ax.set_ylabel(metric_label)
     ax.legend(title=None)
@@ -288,10 +300,11 @@ plt.show()
 
 # %% Plot: paired per-patch errors per subject (one line per patch)
 offset = 0.2  # full at subject tick - offset, patch-dipole at + offset
-jitter = 0.07  # half-width of the random x jitter of the points
 # Fixed y limit (mm) for both methods; the long sLORETA tail (~5% of patches > 50 mm)
 # would squeeze the bulk of the data with a percentile-based limit.
 ymax = 40
+# Symmetric color limit (mm) of the line colors, shared by the methods and metrics.
+diff_color_lim = 10
 rng = np.random.default_rng(0)
 
 fig, axes = plt.subplots(
@@ -302,23 +315,22 @@ for ax, method in zip(axes[:, 0], methods):
     x = method_df["subject"].map({s: i for i, s in enumerate(subjects)}).to_numpy()
     full = method_df["full_mm"].to_numpy()
     dipole = method_df["dipole_mm"].to_numpy()
-    # Slope from full (left) to patch-dipole (right) = patch-dipole − full.
-    slope = method_df["diff_mm"].to_numpy()
-    x_full = x - offset + rng.uniform(-jitter, jitter, len(x))
-    x_dipole = x + offset + rng.uniform(-jitter, jitter, len(x))
+    # Lines are colored by the patch-dipole − full difference of their end points.
+    diff = method_df["diff_mm"].to_numpy()
+    x_full = x - offset
+    x_dipole = x + offset
     # Random drawing order so that neither the steep nor the flat lines (nor the
     # last subjects in the data) systematically cover the others.
-    order = rng.permutation(len(slope))
+    order = rng.permutation(len(diff))
     segments = np.stack(
         [np.column_stack([x_full, full]), np.column_stack([x_dipole, dipole])],
         axis=1,
     )[order]
-    slope_lim = np.percentile(np.abs(slope), 95)
-    norm = Normalize(-slope_lim, slope_lim)
+    norm = Normalize(-diff_color_lim, diff_color_lim)
     lines = LineCollection(
-        segments, cmap=diff_cmap, norm=norm, linewidths=0.2, alpha=0.25
+        segments, cmap=diff_cmap, norm=norm, linewidths=0.2, alpha=0.9
     )
-    lines.set_array(slope[order])
+    lines.set_array(diff[order])
     ax.add_collection(lines)
     errors = np.concatenate([full, dipole])
     ax.scatter(
@@ -331,15 +343,18 @@ for ax, method in zip(axes[:, 0], methods):
     )
     ax.set_ylim(0, ymax)
     ax.set_xticks(np.arange(len(subjects)), subjects)
-    p = stats_df.loc[(method, "median_mm"), "p"]
     ax.set_title(
-        f"{method} (Wilcoxon p = {p:.3g}, {(errors > ymax).sum()} of "
-        f"{len(errors)} points > {ymax:.0f} mm cut off)"
+        f"{method} ({(errors > ymax).sum()} of {len(errors)} points > {ymax:.0f} mm "
+        "cut off)"
     )
     ax.set_ylabel(metric_label)
-    # Color bar without the line transparency so its colors stay readable.
+    # Color bar without the line transparency so its colors stay readable; the
+    # arrows mark that larger differences are drawn with the end colors.
     fig.colorbar(
-        ScalarMappable(norm=norm, cmap=diff_cmap), ax=ax, label=f"Slope: {diff_label}"
+        ScalarMappable(norm=norm, cmap=diff_cmap),
+        ax=ax,
+        label=diff_label,
+        extend="both",
     )
 axes[-1, 0].tick_params(axis="x", rotation=45)
 fig.tight_layout()
