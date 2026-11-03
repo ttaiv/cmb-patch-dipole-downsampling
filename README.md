@@ -15,7 +15,7 @@
 13. `make_result_df.py` - Create a dataframe with the results of the source estimation (compute distance between estimated peak and patch center).
 14. `analyze_results.py` - Analyze the results of the source estimation.
 15. `merge_subject_results.py` - Merge the results of all subjects in `subjects.txt` into one file (run after every subject has finished step 13).
-16. `analyze_merged_results.py` - Summarize and visualize the results of all subjects (figures in `plots/group/`). Subjects in `excluded_subjects` in `config.py` are left out.
+16. `analyze_merged_results.py` - Summarize and visualize the results of all subjects (figures in `plots/poisson_group/`). Subjects in `excluded_subjects` in `config.py` are left out, and `error_metric` in `config.py` chooses the localization error.
 
 `calculate_snr.py` (SNR of each simulated patch) is not currently part of the pipeline. It loads all simulated and clean evokeds at once, which takes ~15 GB of memory for 1000 patches.
 

@@ -159,6 +159,9 @@ merged_localization_results_file = (
 )
 # Figures of the group analysis.
 group_plots_dir = Path(__file__).parent / "plots" / "poisson_group"
+# Localization error used in the group analysis: "seed" (distance from the patch
+# seed) or "patch" (distance from the nearest patch vertex).
+error_metric = "seed"
 
 
 overwrite = False
