@@ -81,10 +81,7 @@ results_df["method"] = pd.Categorical(results_df["method"], categories=methods)
 results_df["src_type"] = pd.Categorical(results_df["src_type"], categories=src_types)
 results_df["src_label"] = results_df["src_type"].cat.rename_categories(src_type_labels)
 
-# %%
-"""
-# %%Lobule of each patch from the CMB atlas
-
+# %% Lobule of each patch from the CMB atlas
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
@@ -104,7 +101,7 @@ for label, lobule in zip(cmb_labels, cmb_lobules):
     vertex_lobule[label.vertices] = lobule
 results_df["lobule"] = vertex_lobule[results_df["seed_vertex"]]
 assert results_df["lobule"].notna().all(), "Patch seed outside the CMB patches."
-"""
+
 # %% Error statistics pooled over subjects and patches
 for key in metrics:
     print(f"{metric_label(key)}, all subjects and patches:")
@@ -143,7 +140,7 @@ for key in metrics:
 
 # %% Paired per-patch differences (negative = patch-dipole closer to the patch)
 paired_df = results_df.pivot(
-    index=["method", "subject", "patch_idx"],
+    index=["method", "subject", "patch_idx", "lobule"],
     columns="src_type",
     values=metric_mm_columns,  # seed_mm and patch_mm
 )
