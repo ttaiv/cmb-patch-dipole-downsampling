@@ -27,9 +27,17 @@ if "MPLBACKEND" not in os.environ:
     matplotlib.use("qtagg")
 
 import matplotlib.pyplot as plt
+import pyvista as pv
+import pyvistaqt as pvqt
 import seaborn as sns
+from matplotlib.axes import Axes
+from matplotlib.cm import ScalarMappable
+from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 from pyvista import BasePlotter
+
+# VTK renders through X11, so Qt must use xcb on Wayland too.
+os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
 # %% Settings and constants
 group_plots_dir.mkdir(parents=True, exist_ok=True)
@@ -393,8 +401,45 @@ def patch_values_to_flatmap_data(values: pd.Series) -> np.ndarray:
         return np.nanmedian(subject_data, axis=0)
 
 
+error_clim = (0, 30)  # mm; a few outliers reach ~140 mm and would wash out the colors
+# Columns of the grouped figures: data name -> panel label.
+panel_labels = {
+    "full": src_type_labels["full"],
+    "dipole": src_type_labels["dipole"],
+    "diff": "patch-dipole − full",
+}
+diff_label = "Patch-dipole − full (mm)"
+
+
+def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None:
+    """Draw per-vertex data of the dense cerebellum on the flatmap in ax.
+
+    Same drawing as cmb.visualization.plot_flatmap, which always makes its own figure.
+    Uses private cmb functions, so this may break with a new cmb version.
+    """
+    for outline in cerebellum_geo["flatmap_outlines"]:
+        # Minus x plots the left hemisphere on the left, as in cmb.
+        ax.plot(-outline[:, 0], outline[:, 1], linestyle="--", linewidth=0.4, c="k")
+    for region_key in cerebellum_geo["flatmap_inds"]:
+        triangulation, region_vertices = (
+            cmb.visualization._build_flatmap_region_triangulation(
+                cerebellum_geo, region_key, simulation_cerebellum_subsampling
+            )
+        )
+        ax.tripcolor(
+            triangulation,
+            data[region_vertices],
+            cmap=cmap,
+            norm=norm,
+            shading="gouraud",
+        )
+    cmb.visualization._draw_anatomical_annotations(ax)
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+
 patch_values = paired_df.set_index(["method", "subject", "patch_idx"])
-# Per-vertex data and plot settings of each metric, reused by the 3D views.
+# Per-vertex data and color maps of each metric, reused by the 3D views.
 vertex_data = {}
 for key in metrics:
     # Flatmaps of the full and patch-dipole errors and of their difference.
@@ -411,74 +456,137 @@ for key in metrics:
     # Symmetric color limits for the differences, shared by the methods.
     all_diffs = np.concatenate([flatmap_data[(method, "diff")] for method in methods])
     diff_lim = np.ceil(np.nanpercentile(np.abs(all_diffs), 95))
+    # Color map and limits of each column: the errors share one, the differences
+    # have their own.
+    color_maps = {
+        "full": ("viridis", error_clim),
+        "dipole": ("viridis", error_clim),
+        "diff": ("bwr", (-diff_lim, diff_lim)),
+    }
+    vertex_data[key] = (flatmap_data, color_maps)
 
-    flatmaps = [
-        ("full", "viridis", (0, 30), f"{metric_label(key)}, {src_type_labels['full']}"),
-        (
-            "dipole",
-            "viridis",
-            (0, 30),
-            f"{metric_label(key)}, {src_type_labels['dipole']}",
-        ),
-        (
-            "diff",
-            "bwr",
-            (-diff_lim, diff_lim),
-            f"Patch-dipole − full {metrics[key][1]} (mm)",
-        ),
-    ]
-    vertex_data[key] = (flatmap_data, flatmaps)
-    for method in methods:
-        for name, cmap, clim, title in flatmaps:
-            fig = cmb.visualization.plot_flatmap(
-                cerebellum_geo,
-                flatmap_data[(method, name)],
-                simulation_cerebellum_subsampling,
-                cmap=cmap,
-                clim=clim,
-                show=False,
-            )
-            fig.suptitle(f"{method}: {title}\nmedian over {len(subjects)} subjects")
-            save_fig(fig, f"flatmap_{method}_{name}_{key}")
+    # Rows: methods, columns: full, patch-dipole, difference.
+    fig, axes = plt.subplots(
+        len(methods),
+        len(panel_labels),
+        figsize=(4.5 * len(panel_labels), 5.5 * len(methods)),
+        squeeze=False,
+        layout="constrained",
+    )
+    for row, method in enumerate(methods):
+        for col, (name, label) in enumerate(panel_labels.items()):
+            cmap, clim = color_maps[name]
+            ax = axes[row, col]
+            draw_flatmap(ax, flatmap_data[(method, name)], cmap, Normalize(*clim))
+            ax.set_title(f"{method}, {label}")
+    for name, colorbar_axes, colorbar_label in [
+        ("full", axes[:, :2], metric_label(key)),
+        ("diff", axes[:, 2], diff_label),
+    ]:
+        cmap, clim = color_maps[name]
+        fig.colorbar(
+            ScalarMappable(norm=Normalize(*clim), cmap=cmap),
+            ax=colorbar_axes,
+            label=colorbar_label,
+            shrink=0.6,
+        )
+    fig.suptitle(f"{metric_label(key)}, median over {len(subjects)} subjects")
+    save_fig(fig, f"group_flatmap_{key}")
 plt.show()
 
 # %% Across-subject median in 3D: inflated atlas and one subject's folded mesh
 # The same per-vertex data as the flatmaps. The folded mesh is the dense cerebellar
 # source space of the config subject, which has the vertex numbering of the atlas.
+
+
+def plot_group_3d(
+    verts: np.ndarray,
+    tris: np.ndarray,
+    flatmap_data: dict,
+    color_maps: dict,
+    key: str,
+    window_title: str,
+) -> pvqt.BackgroundPlotter:
+    """Grouped 3D view of one metric: rows methods, columns full, dipole, difference."""
+    faces = np.column_stack([np.full(len(tris), 3), tris])
+    # Columns: full, patch-dipole, their color bar, difference, its color bar.
+    panel_cols = {"full": 0, "dipole": 1, "diff": 3}
+    plotter = pvqt.BackgroundPlotter(
+        shape=(len(methods), 5),
+        col_weights=[1, 1, 0.25, 1, 0.25],
+        groups=[(np.s_[:], 2), (np.s_[:], 4)],  # color bar columns span all rows
+        window_size=(1800, 900),
+        border=False,
+        title=window_title,
+    )
+    plotter.set_background("white")
+    actors = {}
+    for row, method in enumerate(methods):
+        for name, col in panel_cols.items():
+            cmap, clim = color_maps[name]
+            plotter.subplot(row, col)
+            mesh = pv.PolyData(verts, faces)
+            mesh.point_data["value_mm"] = flatmap_data[(method, name)]
+            actors[name] = plotter.add_mesh(
+                mesh, scalars="value_mm", cmap=cmap, clim=clim, show_scalar_bar=False
+            )
+            # Text at a fixed position and size (corner positions scale the font).
+            plotter.add_text(
+                f"{method}, {panel_labels[name]}",
+                position=(0.03, 0.9),
+                viewport=True,
+                font_size=12,
+                color="black",
+            )
+            # Same view as cmb.visualization.plot_normal.
+            plotter.camera.position = (0, -1, 0)
+            plotter.camera.up = (0, 0, 1)
+            plotter.camera.focal_point = mesh.center
+            plotter.reset_camera()
+            plotter.camera.zoom(1.5)  # crop margins
+    # Color bars in their own columns (one for the errors, one for the differences).
+    # Short titles because the color bar columns are narrow (metric in the window
+    # title). They must differ: pyvista shares the color map of bars with one title.
+    for name, col, title in [("full", 2, "Error (mm)"), ("diff", 4, "Diff (mm)")]:
+        plotter.subplot(0, col)
+        plotter.add_scalar_bar(
+            title=title,
+            mapper=actors[name].mapper,
+            color="black",
+            vertical=True,
+            position_x=0.35,
+            position_y=0.2,
+            height=0.6,
+            width=0.25,
+        )
+    plotter.link_views()  # rotate/zoom all panels together
+    plotter.render()  # make the Qt render window up to date for the screenshot
+    return plotter
+
+
 cb_src = mne.read_source_spaces(simulation_src_file)[1]
-for key, (flatmap_data, flatmaps) in vertex_data.items():
-    for method in methods:
-        for name, cmap, clim, title in flatmaps:
-            data = flatmap_data[(method, name)]
-            plotters = {
-                "inflated": cmb.visualization.plot_inflated(
-                    cerebellum_geo,
-                    data,
-                    simulation_cerebellum_subsampling,
-                    cmap=cmap,
-                    clim=clim,
-                    show=False,
-                    offscreen=True,
-                ),
-                "folded": cmb.visualization.plot_normal(
-                    src_cerebellum=cb_src,
-                    cerebellum_data=data,
-                    cmap=cmap,
-                    clim=clim,
-                    show=False,
-                    offscreen=True,
-                ),
-            }
-            surfaces = {"inflated": "inflated atlas", "folded": f"{mesh_subject} mesh"}
-            for view, plotter in plotters.items():
-                plotter.add_text(
-                    f"{method}: {title}\n"
-                    f"median over {len(subjects)} subjects, {surfaces[view]}",
-                    position="upper_left",
-                    font_size=12,
-                    color="black",
-                )
-                save_screenshot(plotter, f"{view}_{method}_{name}_{key}")
-                plotter.close()
+dense_idx = cerebellum_geo["dw_data"][simulation_cerebellum_subsampling]
+surfaces = {
+    "inflated": (
+        cerebellum_geo["verts_inflated_fs"][dense_idx],
+        cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_tris"],
+        "inflated atlas",
+    ),
+    "folded": (cb_src["rr"], cb_src["tris"], f"{mesh_subject} mesh"),
+}
+group_plotters = []  # keep references so the windows stay open
+for key, (flatmap_data, color_maps) in vertex_data.items():
+    for surface, (verts, tris, surface_label) in surfaces.items():
+        plotter = plot_group_3d(
+            verts,
+            tris,
+            flatmap_data,
+            color_maps,
+            key,
+            window_title=f"{metric_label(key)}, median over {len(subjects)} "
+            f"subjects, {surface_label}",
+        )
+        save_screenshot(plotter, f"group_{surface}_{key}")
+        group_plotters.append(plotter)
 
 # %%
