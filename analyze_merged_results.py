@@ -278,6 +278,8 @@ plt.show()
 
 # %% Paired per-patch errors per subject (one line per patch)
 offset = 0.2  # full at subject tick - offset, patch-dipole at + offset
+jitter = 0.07  # half-width of the random x jitter of the points
+rng = np.random.default_rng(0)
 for key in metrics:
     fig, axes = plt.subplots(
         len(methods), 1, figsize=(12, 4 * len(methods)), sharex=True, squeeze=False
@@ -289,41 +291,41 @@ for key in metrics:
         dipole = method_df[f"dipole_{key}_mm"].to_numpy()
         # Slope from full (left) to patch-dipole (right); negative = dipole closer.
         slope = dipole - full
-        order = np.argsort(np.abs(slope))  # steepest lines drawn last, on top
+        x_full = x - offset + rng.uniform(-jitter, jitter, len(x))
+        x_dipole = x + offset + rng.uniform(-jitter, jitter, len(x))
+        # Random drawing order so that neither the steep nor the flat lines (nor the
+        # last subjects in the data) systematically cover the others.
+        order = rng.permutation(len(slope))
         segments = np.stack(
-            [
-                np.column_stack([x - offset, full]),
-                np.column_stack([x + offset, dipole]),
-            ],
+            [np.column_stack([x_full, full]), np.column_stack([x_dipole, dipole])],
             axis=1,
         )[order]
         slope_lim = np.percentile(np.abs(slope), 95)
+        norm = Normalize(-slope_lim, slope_lim)
         lines = LineCollection(
-            segments,
-            cmap="bwr",
-            norm=Normalize(-slope_lim, slope_lim),
-            linewidths=0.3,
-            alpha=0.5,
+            segments, cmap="bwr", norm=norm, linewidths=0.2, alpha=0.25
         )
         lines.set_array(slope[order])
         ax.add_collection(lines)
-        for src_type, sign in [("full", -1), ("dipole", 1)]:
-            label = src_type_labels[src_type]
-            ax.scatter(
-                x + sign * offset,
-                method_df[f"{src_type}_{key}_mm"],
-                s=1,
-                color=pal[label],
-                label=label,
-                zorder=3,
-            )
+        ax.scatter(
+            np.concatenate([x_full, x_dipole]),
+            np.concatenate([full, dipole]),
+            s=0.5,
+            color="0.4",
+            linewidths=0,
+            zorder=3,
+        )
         ax.set_ylim(0, np.percentile(np.concatenate([full, dipole]), 99))
         ax.set_xticks(np.arange(len(subjects)), subjects)
         p = stats_df.loc[(method, f"median_{key}_mm"), "p"]
         ax.set_title(f"{method} (Wilcoxon p = {p:.3g}, largest 1% of errors cut off)")
         ax.set_ylabel(metric_label(key))
-        ax.legend(markerscale=5)
-        fig.colorbar(lines, ax=ax, label="Slope: patch-dipole − full (mm)")
+        # Color bar without the line transparency so its colors stay readable.
+        fig.colorbar(
+            ScalarMappable(norm=norm, cmap="bwr"),
+            ax=ax,
+            label="Slope: patch-dipole − full (mm)",
+        )
     axes[-1, 0].tick_params(axis="x", rotation=45)
     fig.tight_layout()
     save_fig(fig, f"subject_paired_patches_{key}")
@@ -333,10 +335,14 @@ plt.show()
 max_mm = 50  # a few outliers reach ~140 mm and would squeeze the histogram
 bin_edges = np.arange(0, max_mm + 1, 1.0)
 
+max_diff_mm = 30  # a few patches differ by > 100 mm and would squeeze the histogram
+diff_bin_edges = np.arange(-max_diff_mm, max_diff_mm + 1, 1.0)
+
 for key in metrics:
     column = f"{key}_mm"
+    # Top row: errors of both source spaces, bottom row: their paired differences.
     fig, axes = plt.subplots(
-        1, len(methods), figsize=(6.5 * len(methods), 5.5), sharey=True, squeeze=False
+        2, len(methods), figsize=(6.5 * len(methods), 11), sharey="row", squeeze=False
     )
     for ax, method in zip(axes[0], methods):
         method_df = results_df[results_df["method"] == method]
@@ -363,19 +369,7 @@ for key in metrics:
             )
         ax.set_title("\n".join([f"{method} ({len(subjects)} subjects)", *stats_lines]))
         ax.set_xlabel(metric_label(key))
-    fig.tight_layout()
-    save_fig(fig, f"error_distribution_{key}")
-plt.show()
-
-# %% Paired difference distribution pooled over subjects
-max_diff_mm = 30  # a few patches differ by > 100 mm and would squeeze the histogram
-diff_bin_edges = np.arange(-max_diff_mm, max_diff_mm + 1, 1.0)
-
-for key in metrics:
-    fig, axes = plt.subplots(
-        1, len(methods), figsize=(6.5 * len(methods), 5.5), sharey=True, squeeze=False
-    )
-    for ax, method in zip(axes[0], methods):
+    for ax, method in zip(axes[1], methods):
         method_df = paired_df[paired_df["method"] == method]
         # Positive = patch-dipole closer.
         diff = method_df[f"full_{key}_mm"] - method_df[f"dipole_{key}_mm"]
@@ -393,7 +387,7 @@ for key in metrics:
         ax.set_title(
             "\n".join(
                 [
-                    f"{method} ({len(subjects)} subjects)",
+                    f"{method}: full − patch-dipole",
                     f"patch-dipole closer in {100 * (diff > 0).mean():.0f}% of patches",
                     (
                         f"{(~shown).sum()} patches with |difference| > {max_diff_mm} "
@@ -405,7 +399,7 @@ for key in metrics:
         ax.set_xlabel(f"Full − patch-dipole, {metrics[key][1]} (mm)")
         ax.legend()
     fig.tight_layout()
-    save_fig(fig, f"difference_distribution_{key}")
+    save_fig(fig, f"error_distribution_{key}")
 plt.show()
 
 # %% Paired per-patch differences per subject
