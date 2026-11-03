@@ -35,7 +35,7 @@ Top-level scripts are run in order for the subject set in `config.py`; each read
 13. `make_result_df.py` – peak-vertex distance to the simulated (dense) patch center/surface → one parquet per method and source space.
 14. `analyze_results.py` – plots and statistics for one subject (outputs in `plots/`, which is not split by subject).
 15. `merge_subject_results.py` – concatenates all subjects' result parquets (`subjects.txt`) into `merged_localization_results_file`.
-16. `analyze_merged_results.py` – group-level tables, subject-level Wilcoxon tests (dipole vs. full) and figures (saved to `plots/group/`), leaving out `config.excluded_subjects` (currently `sub-s01y1`, whose localization is broken).
+16. `analyze_merged_results.py` – group-level tables, subject-level Wilcoxon tests (dipole vs. full) and figures (saved to `plots/group/`), leaving out `config.excluded_subjects` (currently none).
 
 `helpers.py`, `dipole.py` and `patch_sampling.py` are the shared libraries; `check_patch_coverage.py` is an interactive check of the Poisson patch coverage; everything else is a pipeline script. `calculate_snr.py` (SNR per simulated patch) is not currently part of the pipeline: don't run it as a step or include it in pipeline runs. It loads all simulated and clean evokeds at once (~15 GB for 1000 patches).
 
