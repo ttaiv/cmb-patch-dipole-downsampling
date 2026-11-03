@@ -248,6 +248,33 @@ for key in metrics:
     save_fig(fig, f"subject_medians_{key}")
 plt.show()
 
+# %% Error distribution per subject: full vs. patch-dipole
+for key in metrics:
+    fig, axes = plt.subplots(
+        len(methods), 1, figsize=(9, 3.5 * len(methods)), sharex=True, squeeze=False
+    )
+    for ax, method in zip(axes[:, 0], methods):
+        sns.boxplot(
+            data=results_df[results_df["method"] == method],
+            x="subject",
+            y=f"{key}_mm",
+            order=subjects,
+            hue="src_label",
+            hue_order=hue_order,
+            palette=pal,
+            showfliers=False,  # long tails up to ~140 mm would squeeze the boxes
+            ax=ax,
+        )
+        p = stats_df.loc[(method, f"median_{key}_mm"), "p"]
+        ax.set_title(f"{method} (Wilcoxon p = {p:.3g}, outliers not shown)")
+        ax.set_xlabel("")
+        ax.set_ylabel(metric_label(key))
+        ax.legend(title=None)
+    axes[-1, 0].tick_params(axis="x", rotation=45)
+    fig.tight_layout()
+    save_fig(fig, f"subject_distributions_{key}")
+plt.show()
+
 # %% Error distribution pooled over subjects
 max_mm = 50  # a few outliers reach ~140 mm and would squeeze the histogram
 bin_edges = np.arange(0, max_mm + 1, 1.0)
