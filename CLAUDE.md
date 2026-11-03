@@ -13,6 +13,7 @@ Thesis research code (MNE-Python) testing whether representing each cerebellar c
 - There are no tests and no build step. Ruff is a dev dependency; always run it through `uv run` so the project's version is used (not `uvx` or a global install):
   - Format: `uv run ruff format .`
   - Lint: `uv run ruff check .`
+  - Type check: `uv run pyright .`
 - Scripts are written as interactive `# %%` cell notebooks (VS Code / Jupyter style) and contain blocking plotting calls (Qt / pyvista windows). Running a whole script headless may hang on plots; when verifying, run only the relevant logic or import functions from `helpers.py` / `dipole.py`.
 - Scripts set `QT_QPA_PLATFORM=xcb` for Wayland compatibility.
 
@@ -55,3 +56,8 @@ Top-level scripts are run in order for the subject set in `config.py`; each read
 - Every subject's dense and sparse cerebellar meshes have the CMB atlas topology of their subsampling (same vertex numbering and triangles), which is why CMB labels and lobules apply to every subject. The atlas mesh itself (`cerebellum_geo["dw_data"]["dense_verts"]`) is not in mm.
 - `mne.add_source_space_distances` needs a dense `nuse × nuse` array (~40 GB for the dense cerebellum); use `patch_sampling.compute_geodesic_distances`, which gives the same sparse `src["dist"]`. Sparse `dist` does not store the diagonal (distance 0).
 - Units are SI (meters, Am); distances are converted to mm only for printing/plotting. Exceptions: `mindist` and the Poisson patch radius/spacing are given in mm in `config.py` (`patch_sampling` converts them).
+
+## Scope discipline
+
+- Do ONLY what was asked. Do not add helpers, flags (e.g. overwrite=True, registration_caching=True), config files (e.g. pyright config), or caching wrappers unless I request them. Suggest them in text instead.
+- Do not run builds, doc builds, or long pipeline runs unless I ask. Ask first if you think one is needed.
