@@ -63,23 +63,30 @@ diff_name = "patch-dipole − full"
 diff_label = f"{diff_name.capitalize()} (mm)"
 diff_cmap = "vlag"  # seaborn's blue-white-red diverging map
 
+# Errors above this (mm) are not shown in the error histograms and the point cloud;
+# the long sLORETA tail (~5% of patches > 50 mm) would squeeze the bulk of the data.
+max_error_mm = 40
+
 # The 3D views open blocking pyvista windows; set False for quick or headless runs.
 make_3d_plots = True
 
-group_plots_dir.mkdir(parents=True, exist_ok=True)
+# PNGs and PDFs go to their own subdirectories.
+for extension in ("png", "pdf"):
+    (group_plots_dir / extension).mkdir(parents=True, exist_ok=True)
 pd.set_option("display.width", 110)  # characters per line before wrapping
 sns.set_theme(style="whitegrid")
 
 
 def save_fig(fig: Figure, name: str, metric_suffix: bool = True) -> None:
-    """Save a figure as PNG and PDF to the group plots directory.
+    """Save a figure as PNG and PDF to the png and pdf subdirectories of the group
+    plots directory.
 
     The file name gets the error metric as a suffix unless metric_suffix is False
     (figures that do not depend on the metric). Existing files are not overwritten.
     """
     stem = f"{name}_{metric}" if metric_suffix else name
     for extension in ("png", "pdf"):
-        fname = group_plots_dir / f"{stem}.{extension}"
+        fname = group_plots_dir / extension / f"{stem}.{extension}"
         if fname.exists() and not overwrite:
             print(f"Not overwriting existing {fname}")
             continue
@@ -88,8 +95,9 @@ def save_fig(fig: Figure, name: str, metric_suffix: bool = True) -> None:
 
 
 def save_screenshot(plotter: BasePlotter, name: str) -> None:
-    """Save a 3D view as PNG to the group plots directory unless it already exists."""
-    fname = group_plots_dir / f"{name}_{metric}.png"
+    """Save a 3D view as PNG to the png subdirectory of the group plots directory
+    unless it already exists."""
+    fname = group_plots_dir / "png" / f"{name}_{metric}.png"
     if fname.exists() and not overwrite:
         print(f"Not overwriting existing {fname}")
         return
@@ -292,7 +300,11 @@ for ax, method in zip(axes[:, 0], methods):
     ax.set_title(f"{method} (outliers not shown)")
     ax.set_xlabel("")
     ax.set_ylabel(metric_label)
-    ax.legend(title=None)
+    # One legend, outside the top panel (inside it covers the last subject).
+    if ax is axes[0, 0]:
+        ax.legend(title=None, loc="upper left", bbox_to_anchor=(1.01, 1))
+    else:
+        ax.get_legend().remove()
 axes[-1, 0].tick_params(axis="x", rotation=45)
 fig.tight_layout()
 save_fig(fig, "subject_distributions")
@@ -300,9 +312,6 @@ plt.show()
 
 # %% Plot: paired per-patch errors per subject (one line per patch)
 offset = 0.2  # full at subject tick - offset, patch-dipole at + offset
-# Fixed y limit (mm) for both methods; the long sLORETA tail (~5% of patches > 50 mm)
-# would squeeze the bulk of the data with a percentile-based limit.
-ymax = 40
 # Symmetric color limit (mm) of the line colors, shared by the methods and metrics.
 diff_color_lim = 10
 rng = np.random.default_rng(0)
@@ -332,20 +341,20 @@ for ax, method in zip(axes[:, 0], methods):
     )
     lines.set_array(diff[order])
     ax.add_collection(lines)
-    errors = np.concatenate([full, dipole])
     ax.scatter(
         np.concatenate([x_full, x_dipole]),
-        errors,
+        np.concatenate([full, dipole]),
         s=0.5,
         color="0.4",
         linewidths=0,
         zorder=3,
     )
-    ax.set_ylim(0, ymax)
+    ax.set_ylim(0, max_error_mm)
     ax.set_xticks(np.arange(len(subjects)), subjects)
     ax.set_title(
-        f"{method} ({(errors > ymax).sum()} of {len(errors)} points > {ymax:.0f} mm "
-        "cut off)"
+        f"{method} ({(full > max_error_mm).sum()} full and "
+        f"{(dipole > max_error_mm).sum()} patch-dipole patches > {max_error_mm} mm "
+        "not shown)"
     )
     ax.set_ylabel(metric_label)
     # Color bar without the line transparency so its colors stay readable; the
@@ -362,8 +371,7 @@ save_fig(fig, "subject_paired_patches")
 plt.show()
 
 # %% Plot: error and paired difference distributions pooled over subjects
-max_mm = 50  # a few outliers reach ~140 mm and would squeeze the error histograms
-bin_edges = np.arange(0, max_mm + 1, 1.0)
+bin_edges = np.arange(0, max_error_mm + 1, 1.0)
 max_diff_mm = 30  # a few patches differ by > 100 mm
 diff_bin_edges = np.arange(-max_diff_mm, max_diff_mm + 1, 1.0)
 
@@ -374,7 +382,7 @@ fig, axes = plt.subplots(
 for ax, method in zip(axes[0], methods):
     method_df = results_df[results_df["method"] == method]
     sns.histplot(
-        data=method_df[method_df["error_mm"] <= max_mm],
+        data=method_df[method_df["error_mm"] <= max_error_mm],
         x="error_mm",
         hue="src_label",
         hue_order=hue_order,
@@ -392,7 +400,7 @@ for ax, method in zip(axes[0], methods):
         dist = method_df.loc[method_df["src_type"] == src_type, "error_mm"]
         stats_lines.append(
             f"{src_type_labels[src_type]}: median {dist.median():.1f} mm, "
-            f"{(dist > max_mm).sum()} patches > {max_mm} mm not shown"
+            f"{(dist > max_error_mm).sum()} patches > {max_error_mm} mm not shown"
         )
     ax.set_title("\n".join([f"{method} ({len(subjects)} subjects)", *stats_lines]))
     ax.set_xlabel(metric_label)
@@ -435,7 +443,7 @@ for ax, method in zip(axes[:, 0], methods):
         x="subject",
         y="diff_mm",
         order=subjects,
-        color=pal["patch-dipole"],
+        color="0.5",  # neutral, as in the difference histograms
         showfliers=False,
         ax=ax,
     )
@@ -465,6 +473,10 @@ lobule_order = [
 ]
 assert len(lobule_order) == len(patches_per_lobule), "Unknown lobule in results."
 
+# Ends of the shared difference color map: blue = patch-dipole closer, red = full.
+diff_cmap_obj = matplotlib.colormaps[diff_cmap]
+dipole_closer_color, full_closer_color = diff_cmap_obj(0.0), diff_cmap_obj(1.0)
+
 y = np.arange(len(lobule_order))
 fig, axes = plt.subplots(
     1, len(methods), figsize=(5 * len(methods), 9), sharey=True, squeeze=False
@@ -476,7 +488,9 @@ for ax, method in zip(axes[0], methods):
         .median()
         .reindex(lobule_order)
     )
-    colors = np.where(lobule_diff < 0, pal["patch-dipole"], pal["full"])
+    colors = [
+        dipole_closer_color if diff < 0 else full_closer_color for diff in lobule_diff
+    ]
     ax.barh(y, lobule_diff, color=colors)
     ax.axvline(0, color="black", linewidth=1)
     # Leave room on both sides of zero so the zero line shows.
@@ -499,6 +513,9 @@ plt.show()
 # patches overlap, NaN where there is no patch), then the median over subjects is
 # taken for each vertex.
 error_clim = (0, 30)  # mm; a few outliers reach ~140 mm and would wash out the colors
+# Symmetric color limit (mm) of the differences, shared by the methods (and the 3D
+# views); fixed so the seed and patch figures can be compared.
+diff_lim = 5
 # Columns of the figure (and of the 3D views): data name -> panel label.
 panel_labels = {
     "full": src_type_labels["full"],
@@ -570,9 +587,6 @@ flatmap_data = {
     for method in methods
     for name, column in columns.items()
 }
-# Symmetric color limits for the differences, shared by the methods.
-all_diffs = np.concatenate([flatmap_data[(method, "diff")] for method in methods])
-diff_lim = np.ceil(np.nanpercentile(np.abs(all_diffs), 95))
 
 # Rows: methods, columns: full, patch-dipole, difference.
 fig, axes = plt.subplots(
