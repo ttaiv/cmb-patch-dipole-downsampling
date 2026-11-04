@@ -31,7 +31,7 @@ import matplotlib.pyplot as plt
 import seaborn as sns
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
-from matplotlib.colors import Normalize
+from matplotlib.colors import LogNorm, Normalize
 from matplotlib.figure import Figure
 from matplotlib.ticker import LogLocator
 
@@ -39,8 +39,13 @@ from matplotlib.ticker import LogLocator
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
 # %% Settings
-gof_label = "Goodness of fit (%)"
-gof_cmap = "viridis"
+# Fits are shown as the unexplained variance (1 − GOF, as a fraction): the GOF of most
+# patches is within 0.001 of 1, but a few go down to ~0.2, so it is plotted on a log
+# scale.
+unexplained_label = "Unexplained variance, 1 − GOF"
+unexplained_cmap = "viridis"
+# Color limits of the surface plot; the patch medians range from ~1e-5 to ~0.1.
+unexplained_clim = (1e-5, 1e-2)
 
 # PNGs and PDFs go to their own subdirectories.
 for extension in ("png", "pdf"):
@@ -105,38 +110,35 @@ fit_df = pd.DataFrame(fit_df[~fit_df["subject"].isin(excluded)])
 subjects = sorted(fit_df["subject"].unique())
 print(f"Excluded subjects: {excluded}")
 print(f"{len(subjects)} subjects, {fit_df['patch_idx'].nunique()} patches each")
+# The dipole fits store the GOF in percent.
+fit_df["unexplained"] = 1 - fit_df["gof"] / 100
 
 # %% Basic statistics
-print(f"{gof_label}, all subjects and patches:")
-print(fit_df["gof"].describe().round(2))
+pd.set_option("display.float_format", "{:.3g}".format)
+print(f"{unexplained_label}, all subjects and patches:")
+print(fit_df["unexplained"].describe())
 
-print(f"{gof_label} per subject:")
+print(f"{unexplained_label} per subject:")
 print(
-    fit_df.groupby("subject")["gof"]
-    .agg(
+    fit_df.groupby("subject")["unexplained"].agg(
         median="median",
         mean="mean",
-        min="min",
-        p5=lambda gof: gof.quantile(0.05),
-        n_below_95=lambda gof: (gof < 95).sum(),
-        n_below_90=lambda gof: (gof < 90).sum(),
+        max="max",
+        p95=lambda unexplained: unexplained.quantile(0.95),
+        n_above_005=lambda unexplained: (unexplained > 0.05).sum(),  # GOF < 0.95
+        n_above_010=lambda unexplained: (unexplained > 0.1).sum(),  # GOF < 0.9
     )
-    .round(2)
 )
 
-patch_gof = pd.DataFrame(
-    fit_df.groupby("patch_idx")["gof"].agg(["median", "min", "max"])
+patch_unexplained = pd.DataFrame(
+    fit_df.groupby("patch_idx")["unexplained"].agg(["median", "min", "max"])
 )
-print(f"{gof_label}: median over subjects per patch:")
-print(patch_gof["median"].describe().round(2))
-print("Patches with the lowest median over subjects:")
-print(patch_gof.sort_values("median").head(10).round(2))
+print(f"{unexplained_label}: median over subjects per patch:")
+print(patch_unexplained["median"].describe())
+print("Patches with the highest median over subjects:")
+print(patch_unexplained.sort_values("median", ascending=False).head(10))
 
-# %% Plot: goodness of fit distribution per subject
-# Unexplained variance (1 − GOF, as a fraction) on a log axis: the GOF of most
-# patches is within 0.001 of 1, but a few go down to ~0.2, which squeezes a linear
-# GOF axis.
-fit_df["unexplained"] = 1 - fit_df["gof"] / 100
+# %% Plot: unexplained variance distribution per subject
 fig, ax = plt.subplots(figsize=(10, 5))
 sns.stripplot(
     data=fit_df,
@@ -173,7 +175,7 @@ for unexplained in (0.01, 0.05):
         fontsize=9,
     )
 ax.set_xlabel("")
-ax.set_ylabel("Unexplained variance, 1 − GOF")
+ax.set_ylabel(unexplained_label)
 # Minor ticks at 2–9 × each power of ten, with light grid lines (the seaborn style
 # hides the tick marks).
 ax.yaxis.set_minor_locator(LogLocator(subs=range(2, 10)))
@@ -197,14 +199,13 @@ cerebellum_labels = helpers.get_subsampled_cerebellum_labels(
     set_hemi_cerebellum=False,
 )
 n_vertices = len(cerebellum_geo["dw_data"][f"{inverse_cerebellum_subsampling}_verts"])
-vertex_gof = np.full(n_vertices, np.nan)
+vertex_unexplained = np.full(n_vertices, np.nan)
 for patch_idx, label in enumerate(cerebellum_labels):
-    vertex_gof[label.vertices] = patch_gof.loc[patch_idx, "median"]
-
-# Lower limit at the 5th percentile of the patch medians so that the few worst
-# patches do not wash out the colors.
-gof_clim = (float(np.floor(patch_gof["median"].quantile(0.05))), 100.0)
-print(f"Color limits: {gof_clim}")
+    vertex_unexplained[label.vertices] = patch_unexplained.loc[patch_idx, "median"]
+# The cmb 3D plots only take linear color limits, so all panels plot log10 of the
+# data with linear limits; the color bar shows the same colors on a log scale.
+vertex_log_unexplained = np.log10(vertex_unexplained)
+log_clim = (np.log10(unexplained_clim[0]), np.log10(unexplained_clim[1]))
 
 
 def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None:
@@ -235,7 +236,8 @@ def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None
     ax.axis("off")
 
 
-# %% Plot: median goodness of fit per patch on the flatmap, folded and inflated surface
+# %% Plot: median unexplained variance per patch on the flatmap, folded and inflated
+# surface
 # The 3D views are rendered off-screen and shown as images next to the flatmap. The
 # folded mesh is the sparse cerebellar source space of the config subject
 # (config.subject).
@@ -243,18 +245,18 @@ cb_src: dict = mne.read_source_spaces(inverse_src_file)[1]  # pyright: ignore[re
 plotters = {
     "folded": cmb.visualization.plot_normal(
         src_cerebellum=cb_src,
-        cerebellum_data=vertex_gof,
-        cmap=gof_cmap,
-        clim=gof_clim,
+        cerebellum_data=vertex_log_unexplained,
+        cmap=unexplained_cmap,
+        clim=log_clim,
         show=False,
         offscreen=True,
     ),
     "inflated": cmb.visualization.plot_inflated(
         cerebellum_geo,
-        vertex_gof,
+        vertex_log_unexplained,
         subsampling=inverse_cerebellum_subsampling,
-        cmap=gof_cmap,
-        clim=gof_clim,
+        cmap=unexplained_cmap,
+        clim=log_clim,
         show=False,
         offscreen=True,
     ),
@@ -280,11 +282,11 @@ for plotter in plotters.values():
     screenshots.append(crop_white(image))
     plotter.close()
 
-norm = Normalize(*gof_clim)
+log_norm = Normalize(*log_clim)
 # Draw the flatmap first to get its extent, then size the panels by their aspect
 # ratios (width / height) so that they have the same height and no empty margins.
 flatmap_fig, flatmap_ax = plt.subplots()
-draw_flatmap(flatmap_ax, vertex_gof, gof_cmap, norm)
+draw_flatmap(flatmap_ax, vertex_log_unexplained, unexplained_cmap, log_norm)
 x_min, x_max = flatmap_ax.get_xlim()
 y_min, y_max = flatmap_ax.get_ylim()
 plt.close(flatmap_fig)
@@ -300,19 +302,19 @@ fig, axes = plt.subplots(
     width_ratios=aspects,
 )
 fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.01)  # pyright: ignore[reportCallIssue, reportOptionalMemberAccess]
-draw_flatmap(axes[0], vertex_gof, gof_cmap, norm)
+draw_flatmap(axes[0], vertex_log_unexplained, unexplained_cmap, log_norm)
 for ax, image in zip(axes[1:], screenshots):
     ax.imshow(image)
     ax.axis("off")
 fig.colorbar(
-    ScalarMappable(norm=norm, cmap=gof_cmap),
+    ScalarMappable(norm=LogNorm(*unexplained_clim), cmap=unexplained_cmap),
     ax=axes,
-    label=f"{gof_label}, median over {len(subjects)} subjects",
+    label=f"{unexplained_label},\nmedian over {len(subjects)} subjects",
     shrink=0.8,
     pad=0.01,
-    extend="min",
+    extend="max",
 )
-save_fig(fig, "gof_patch_median_surface")
+save_fig(fig, "unexplained_variance_patch_median_surface")
 plt.show()
 
 # %%
