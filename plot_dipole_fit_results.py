@@ -33,7 +33,7 @@ from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LogNorm, Normalize
 from matplotlib.figure import Figure
-from matplotlib.ticker import LogLocator
+from matplotlib.ticker import LogLocator, NullLocator
 
 # VTK renders through X11, so Qt must use xcb on Wayland too.
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
@@ -44,8 +44,10 @@ os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 # scale.
 unexplained_label = "Unexplained variance, 1 − GOF"
 unexplained_cmap = "viridis"
-# Color limits of the surface plot; the patch medians range from ~1e-5 to ~0.1.
-unexplained_clim = (1e-5, 1e-2)
+# Color limits of the surface plot; the patch medians range from ~1e-5 to ~0.13.
+unexplained_clim = (1e-5, 1e-1)
+# Reference levels marked in both plots: GOF 0.99 and 0.95.
+reference_unexplained = (0.01, 0.05)
 
 # PNGs and PDFs go to their own subdirectories.
 for extension in ("png", "pdf"):
@@ -164,8 +166,7 @@ sns.boxplot(
     log_scale=True,
     ax=ax,
 )
-# Reference lines at GOF 0.99 and 0.95.
-for unexplained in (0.01, 0.05):
+for unexplained in reference_unexplained:
     ax.axhline(unexplained, color="black", linestyle="--", linewidth=0.8)
     ax.text(
         len(subjects) - 0.5,
@@ -306,14 +307,24 @@ draw_flatmap(axes[0], vertex_log_unexplained, unexplained_cmap, log_norm)
 for ax, image in zip(axes[1:], screenshots):
     ax.imshow(image)
     ax.axis("off")
-fig.colorbar(
+colorbar = fig.colorbar(
     ScalarMappable(norm=LogNorm(*unexplained_clim), cmap=unexplained_cmap),
     ax=axes,
-    label=f"{unexplained_label},\nmedian over {len(subjects)} subjects",
+    label="1 − GOF",
     shrink=0.8,
     pad=0.01,
     extend="max",
 )
+# Reference levels as lines across the color bar, labeled on its left side.
+for unexplained in reference_unexplained:
+    colorbar.ax.axhline(unexplained, color="black", linestyle="--", linewidth=1)
+reference_axis = colorbar.ax.secondary_yaxis("left")
+reference_axis.set_yticks(
+    reference_unexplained,
+    [f"GOF {1 - unexplained:.2f}" for unexplained in reference_unexplained],
+)
+reference_axis.tick_params(length=3, labelsize=9)
+reference_axis.yaxis.set_minor_locator(NullLocator())
 save_fig(fig, "unexplained_variance_patch_median_surface")
 plt.show()
 
