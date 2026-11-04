@@ -267,12 +267,14 @@ plot_paired_subject_values(
     "median_mm", f"Subject median {metric_description} (mm)", "subject_medians"
 )
 
-# %% Plot: error distribution per subject (paired boxes)
+# %% Plot: error distribution per subject (split violins)
 fig, axes = plt.subplots(
     len(methods), 1, figsize=(9, 3.5 * len(methods)), sharex=True, squeeze=False
 )
 for ax, method in zip(axes[:, 0], methods):
-    sns.boxplot(
+    # Violins instead of boxes: they show the second mode of the sLORETA errors
+    # (~100 mm). Full on the left half, patch-dipole on the right, with quartiles.
+    sns.violinplot(
         data=results_df[results_df["method"] == method],
         x="subject",
         y="error_mm",
@@ -280,8 +282,11 @@ for ax, method in zip(axes[:, 0], methods):
         hue="src_label",
         hue_order=hue_order,
         palette=pal,
-        log_scale=True,
-        flierprops={"markersize": 1},
+        split=True,
+        inner="quart",
+        cut=0,  # no density beyond the smallest and largest errors
+        log_scale=True,  # density estimated in log space
+        linewidth=0.8,
         ax=ax,
     )
     ax.set_title(method)
