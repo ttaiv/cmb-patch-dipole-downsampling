@@ -381,15 +381,18 @@ for ax, method in zip(axes[0], methods):
         alpha=0.3,
         ax=ax,
     )
-    ax.get_legend().set_title(None)
-    # Summary statistics of each source space in the title.
-    stats_lines = []
+    # Median of each source space as a dashed line in its color, added to the
+    # seaborn hue legend.
+    hue_legend = ax.get_legend()
+    handles = list(hue_legend.legend_handles)
+    labels = [text.get_text() for text in hue_legend.get_texts()]
     for src_type in src_types:
         dist = method_df.loc[method_df["src_type"] == src_type, "error_mm"]
-        stats_lines.append(
-            f"{src_type_labels[src_type]}: median {dist.median():.1f} mm"
-        )
-    ax.set_title("\n".join([f"{method} ({len(subjects)} subjects)", *stats_lines]))
+        src_label = src_type_labels[src_type]
+        handles.append(ax.axvline(dist.median(), color=pal[src_label], linestyle="--"))
+        labels.append(f"{src_label} median {dist.median():.1f} mm")
+    ax.legend(handles, labels)
+    ax.set_title(f"{method} ({len(subjects)} subjects)")
     ax.set_xlabel(metric_label)
 for ax, method in zip(axes[1], methods):
     diff = paired_df.loc[paired_df["method"] == method, "diff_mm"]
