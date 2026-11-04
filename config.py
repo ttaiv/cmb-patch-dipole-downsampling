@@ -95,9 +95,24 @@ forward_dipole_file = (
     _forward_dir / f"{subject}_{cortex_spacing}_dipole_1_layer_fwd.fif"
 )
 
-dipole_fit_results_file = (
-    _base_dir / "dipole_fit" / subject / f"dipole_fit_results_{subject}_mag.joblib"
+
+def get_dipole_fit_results_file(subject: str = subject) -> Path:
+    """Dipole fit results (list of PosRestrictedDipoleFitResult) of one subject.
+
+    The subject defaults to the one set above; pass it to get another subject's file.
+    """
+    return (
+        _base_dir / "dipole_fit" / subject / f"dipole_fit_results_{subject}_mag.joblib"
+    )
+
+
+dipole_fit_results_file = get_dipole_fit_results_file()
+# Dipole fit results of all subjects (one row per subject and patch).
+dipole_fit_df_file = (
+    _base_dir / "dipole_fit" / "all_subjects_dipole_fit_results.parquet"
 )
+# Figures of the dipole fit results of all subjects.
+dipole_fit_plots_dir = Path(__file__).parent / "plots" / "dipole_fit"
 
 _inverse_dir = _base_dir / "inverse" / subject
 noise_cov_file = _inverse_dir / f"{subject}_noise_cov.fif"
