@@ -22,7 +22,6 @@ from config import (
     overwrite,
     subjects_file,
 )
-from config import subject as mesh_subject
 
 # Interactive windows unless a backend is set (e.g. MPLBACKEND=Agg for headless runs).
 if "MPLBACKEND" not in os.environ:
@@ -133,23 +132,50 @@ print("Patches with the lowest median over subjects:")
 print(patch_gof.sort_values("median").head(10).round(2))
 
 # %% Plot: goodness of fit distribution per subject
+# Unexplained variance (100 − GOF) on a log axis: the GOF of most patches is within
+# 0.1% of 100, but a few go down to ~20%, which squeezes a linear GOF axis.
+fit_df["unexplained_pct"] = 100 - fit_df["gof"]
 fig, ax = plt.subplots(figsize=(10, 5))
-sns.violinplot(
+sns.stripplot(
     data=fit_df,
     x="subject",
-    y="gof",
+    y="unexplained_pct",
     order=subjects,
-    color="#4C72B0",
-    cut=0,  # the GOF can not exceed 100%
-    inner="quartile",
+    color="0.5",
+    size=1.5,
+    alpha=0.4,
+    jitter=0.3,
     ax=ax,
 )
+sns.boxplot(
+    data=fit_df,
+    x="subject",
+    y="unexplained_pct",
+    order=subjects,
+    color="#4C72B0",
+    fill=False,
+    width=0.6,
+    linewidth=1.5,
+    showfliers=False,  # every patch is already shown as a point
+    log_scale=True,
+    ax=ax,
+)
+# Reference lines at GOF 99% and 95%.
+for unexplained_pct in (1, 5):
+    ax.axhline(unexplained_pct, color="black", linestyle="--", linewidth=0.8)
+    ax.text(
+        len(subjects) - 0.5,
+        unexplained_pct,
+        f" GOF {100 - unexplained_pct}%",
+        va="center",
+        fontsize=9,
+    )
 ax.set_xlabel("")
-ax.set_ylabel(gof_label)
+ax.set_ylabel("Unexplained variance, 100 − GOF (%)")
 ax.set_title(f"Patch-dipole fits ({fit_df['patch_idx'].nunique()} patches)")
 ax.tick_params(axis="x", rotation=45)
 fig.tight_layout()
-save_fig(fig, "gof_by_subject")
+save_fig(fig, "unexplained_variance_by_subject")
 plt.show()
 
 # %% Prepare data: median over subjects per patch on the sparse cerebellar mesh
@@ -204,10 +230,11 @@ def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None
 
 # %% Plot: median goodness of fit per patch on the flatmap, folded and inflated surface
 # The 3D views are rendered off-screen and shown as images next to the flatmap. The
-# folded mesh is the sparse cerebellar source space of the config subject.
+# folded mesh is the sparse cerebellar source space of the config subject
+# (config.subject).
 cb_src: dict = mne.read_source_spaces(inverse_src_file)[1]  # pyright: ignore[reportAssignmentType]
 plotters = {
-    f"folded ({mesh_subject})": cmb.visualization.plot_normal(
+    "folded": cmb.visualization.plot_normal(
         src_cerebellum=cb_src,
         cerebellum_data=vertex_gof,
         cmap=gof_cmap,
@@ -225,32 +252,59 @@ plotters = {
         offscreen=True,
     ),
 }
-screenshots = {}
-for name, plotter in plotters.items():
+
+
+def crop_white(image: np.ndarray, margin: int = 5) -> np.ndarray:
+    """Crop the white background around a screenshot, keeping a margin (pixels)."""
+    rows, cols = np.nonzero((image[..., :3] < 250).any(axis=-1))
+    return image[
+        max(rows.min() - margin, 0) : rows.max() + margin + 1,
+        max(cols.min() - margin, 0) : cols.max() + margin + 1,
+    ]
+
+
+screenshots = []
+for plotter in plotters.values():
     plotter.set_background("white")  # pyright: ignore[reportArgumentType]
     # pyright: ignore below: the pyvista stubs miss self on these methods.
     plotter.remove_scalar_bar()  # pyright: ignore[reportCallIssue]  # one matplotlib color bar for all panels
-    screenshots[name] = plotter.screenshot(None, return_img=True)
+    image = plotter.screenshot(None, return_img=True)
+    assert image is not None
+    screenshots.append(crop_white(image))
     plotter.close()
 
 norm = Normalize(*gof_clim)
+# Draw the flatmap first to get its extent, then size the panels by their aspect
+# ratios (width / height) so that they have the same height and no empty margins.
+flatmap_fig, flatmap_ax = plt.subplots()
+draw_flatmap(flatmap_ax, vertex_gof, gof_cmap, norm)
+x_min, x_max = flatmap_ax.get_xlim()
+y_min, y_max = flatmap_ax.get_ylim()
+plt.close(flatmap_fig)
+aspects = [(x_max - x_min) / (y_max - y_min)] + [
+    image.shape[1] / image.shape[0] for image in screenshots
+]
+height = 4  # inches
 fig, axes = plt.subplots(
-    1, 3, figsize=(16, 5), layout="constrained", width_ratios=[1.2, 1, 1]
+    1,
+    3,
+    figsize=(height * sum(aspects) + 1, height),
+    layout="constrained",
+    width_ratios=aspects,
 )
+fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.01)  # pyright: ignore[reportCallIssue, reportOptionalMemberAccess]
 draw_flatmap(axes[0], vertex_gof, gof_cmap, norm)
-axes[0].set_title("flatmap")
-for ax, (name, image) in zip(axes[1:], screenshots.items()):
+for ax, image in zip(axes[1:], screenshots):
     ax.imshow(image)
-    ax.set_title(name)
     ax.axis("off")
 fig.colorbar(
     ScalarMappable(norm=norm, cmap=gof_cmap),
     ax=axes,
-    label=gof_label,
-    shrink=0.7,
+    label=f"{gof_label}, median over {len(subjects)} subjects",
+    shrink=0.8,
+    pad=0.01,
     extend="min",
 )
-fig.suptitle(f"{gof_label} of the patch dipoles, median over {len(subjects)} subjects")
 save_fig(fig, "gof_patch_median_surface")
 plt.show()
 
