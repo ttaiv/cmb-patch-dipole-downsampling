@@ -33,6 +33,7 @@ from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
+from matplotlib.ticker import LogLocator
 
 # VTK renders through X11, so Qt must use xcb on Wayland too.
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
@@ -132,14 +133,15 @@ print("Patches with the lowest median over subjects:")
 print(patch_gof.sort_values("median").head(10).round(2))
 
 # %% Plot: goodness of fit distribution per subject
-# Unexplained variance (100 − GOF) on a log axis: the GOF of most patches is within
-# 0.1% of 100, but a few go down to ~20%, which squeezes a linear GOF axis.
-fit_df["unexplained_pct"] = 100 - fit_df["gof"]
+# Unexplained variance (1 − GOF, as a fraction) on a log axis: the GOF of most
+# patches is within 0.001 of 1, but a few go down to ~0.2, which squeezes a linear
+# GOF axis.
+fit_df["unexplained"] = 1 - fit_df["gof"] / 100
 fig, ax = plt.subplots(figsize=(10, 5))
 sns.stripplot(
     data=fit_df,
     x="subject",
-    y="unexplained_pct",
+    y="unexplained",
     order=subjects,
     color="0.5",
     size=1.5,
@@ -150,7 +152,7 @@ sns.stripplot(
 sns.boxplot(
     data=fit_df,
     x="subject",
-    y="unexplained_pct",
+    y="unexplained",
     order=subjects,
     color="#4C72B0",
     fill=False,
@@ -160,18 +162,23 @@ sns.boxplot(
     log_scale=True,
     ax=ax,
 )
-# Reference lines at GOF 99% and 95%.
-for unexplained_pct in (1, 5):
-    ax.axhline(unexplained_pct, color="black", linestyle="--", linewidth=0.8)
+# Reference lines at GOF 0.99 and 0.95.
+for unexplained in (0.01, 0.05):
+    ax.axhline(unexplained, color="black", linestyle="--", linewidth=0.8)
     ax.text(
         len(subjects) - 0.5,
-        unexplained_pct,
-        f" GOF {100 - unexplained_pct}%",
+        unexplained,
+        f" GOF {1 - unexplained:.2f}",
         va="center",
         fontsize=9,
     )
 ax.set_xlabel("")
-ax.set_ylabel("Unexplained variance, 100 − GOF (%)")
+ax.set_ylabel("Unexplained variance, 1 − GOF")
+# Minor ticks at 2–9 × each power of ten, with light grid lines (the seaborn style
+# hides the tick marks).
+ax.yaxis.set_minor_locator(LogLocator(subs=range(2, 10)))
+ax.tick_params(axis="y", which="both", left=True)
+ax.grid(axis="y", which="minor", color="0.92", linewidth=0.5)
 ax.set_title(f"Patch-dipole fits ({fit_df['patch_idx'].nunique()} patches)")
 ax.tick_params(axis="x", rotation=45)
 fig.tight_layout()
