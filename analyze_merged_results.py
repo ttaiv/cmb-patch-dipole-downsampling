@@ -63,9 +63,8 @@ diff_name = "patch-dipole − full"
 diff_label = f"{diff_name.capitalize()} (mm)"
 diff_cmap = "vlag"  # seaborn's blue-white-red diverging map
 
-# Errors above this (mm) are not shown in the error histograms and the point cloud;
-# the long sLORETA tail (~5% of patches > 50 mm) would squeeze the bulk of the data.
-max_error_mm = 40
+# Errors are plotted on a log scale: they span ~0.01–140 mm, and on a linear scale the
+# long sLORETA tail (~5% of patches > 50 mm) would squeeze the bulk of the data.
 
 # The 3D views open blocking pyvista windows; set False for quick or headless runs.
 make_3d_plots = True
@@ -281,10 +280,11 @@ for ax, method in zip(axes[:, 0], methods):
         hue="src_label",
         hue_order=hue_order,
         palette=pal,
-        showfliers=False,  # long tails up to ~140 mm would squeeze the boxes
+        log_scale=True,
+        flierprops={"markersize": 1},
         ax=ax,
     )
-    ax.set_title(f"{method} (outliers not shown)")
+    ax.set_title(method)
     ax.set_xlabel("")
     ax.set_ylabel(metric_label)
     # One legend, outside the top panel (inside it covers the last subject).
@@ -336,13 +336,9 @@ for ax, method in zip(axes[:, 0], methods):
         linewidths=0,
         zorder=3,
     )
-    ax.set_ylim(0, max_error_mm)
+    ax.set_yscale("log")
     ax.set_xticks(np.arange(len(subjects)), subjects)
-    ax.set_title(
-        f"{method} ({(full > max_error_mm).sum()} full and "
-        f"{(dipole > max_error_mm).sum()} patch-dipole patches > {max_error_mm} mm "
-        "not shown)"
-    )
+    ax.set_title(method)
     ax.set_ylabel(metric_label)
     # Color bar without the line transparency so its colors stay readable; the
     # arrows mark that larger differences are drawn with the end colors.
@@ -358,7 +354,6 @@ save_fig(fig, "subject_paired_patches")
 plt.show()
 
 # %% Plot: error and paired difference distributions pooled over subjects
-bin_edges = np.arange(0, max_error_mm + 1, 1.0)
 max_diff_mm = 30  # a few patches differ by > 100 mm
 diff_bin_edges = np.arange(-max_diff_mm, max_diff_mm + 1, 1.0)
 
@@ -369,12 +364,13 @@ fig, axes = plt.subplots(
 for ax, method in zip(axes[0], methods):
     method_df = results_df[results_df["method"] == method]
     sns.histplot(
-        data=method_df[method_df["error_mm"] <= max_error_mm],
+        data=method_df,
         x="error_mm",
         hue="src_label",
         hue_order=hue_order,
         palette=pal,
-        bins=bin_edges,
+        bins=60,  # with log_scale, seaborn spaces the bins evenly in log10
+        log_scale=True,
         common_norm=False,
         element="step",
         alpha=0.3,
@@ -386,8 +382,7 @@ for ax, method in zip(axes[0], methods):
     for src_type in src_types:
         dist = method_df.loc[method_df["src_type"] == src_type, "error_mm"]
         stats_lines.append(
-            f"{src_type_labels[src_type]}: median {dist.median():.1f} mm, "
-            f"{(dist > max_error_mm).sum()} patches > {max_error_mm} mm not shown"
+            f"{src_type_labels[src_type]}: median {dist.median():.1f} mm"
         )
     ax.set_title("\n".join([f"{method} ({len(subjects)} subjects)", *stats_lines]))
     ax.set_xlabel(metric_label)
