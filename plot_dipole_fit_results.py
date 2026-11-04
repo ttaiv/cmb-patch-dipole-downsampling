@@ -291,25 +291,25 @@ draw_flatmap(flatmap_ax, vertex_log_unexplained, unexplained_cmap, log_norm)
 x_min, x_max = flatmap_ax.get_xlim()
 y_min, y_max = flatmap_ax.get_ylim()
 plt.close(flatmap_fig)
-aspects = [(x_max - x_min) / (y_max - y_min)] + [
-    image.shape[1] / image.shape[0] for image in screenshots
-]
-height = 4  # inches
-fig, axes = plt.subplots(
-    1,
-    3,
-    figsize=(height * sum(aspects) + 1, height),
+flatmap_aspect = (x_max - x_min) / (y_max - y_min)
+# The 3D views are stacked on the right, each half the height of the flatmap; the
+# right column is as wide as the wider of them.
+view_aspect = max(image.shape[1] / image.shape[0] for image in screenshots)
+height = 6  # inches
+fig, axes = plt.subplot_mosaic(
+    [["flatmap", "folded"], ["flatmap", "inflated"]],
+    figsize=(height * (flatmap_aspect + view_aspect / 2) + 1, height),
     layout="constrained",
-    width_ratios=aspects,
+    width_ratios=[flatmap_aspect, view_aspect / 2],
 )
-fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.01)  # pyright: ignore[reportCallIssue, reportOptionalMemberAccess]
-draw_flatmap(axes[0], vertex_log_unexplained, unexplained_cmap, log_norm)
-for ax, image in zip(axes[1:], screenshots):
-    ax.imshow(image)
-    ax.axis("off")
+fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.01, hspace=0.01)  # pyright: ignore[reportCallIssue, reportOptionalMemberAccess]
+draw_flatmap(axes["flatmap"], vertex_log_unexplained, unexplained_cmap, log_norm)
+for name, image in zip(["folded", "inflated"], screenshots):
+    axes[name].imshow(image)
+    axes[name].axis("off")
 colorbar = fig.colorbar(
     ScalarMappable(norm=LogNorm(*unexplained_clim), cmap=unexplained_cmap),
-    ax=axes,
+    ax=list(axes.values()),
     label="1 − GOF",
     shrink=0.8,
     pad=0.01,
