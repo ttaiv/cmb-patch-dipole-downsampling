@@ -34,7 +34,7 @@ import seaborn as sns
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.collections import LineCollection
-from matplotlib.colors import Normalize
+from matplotlib.colors import LogNorm, Normalize, SymLogNorm
 from matplotlib.figure import Figure
 from pyvista import BasePlotter
 
@@ -44,13 +44,13 @@ os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 # %% Settings shared by all plots
 # Error metrics: key -> (result column, description). config.error_metric picks one.
 metrics = {
-    "seed": ("dist_from_seed", "distance from patch seed"),
-    "patch": ("dist_from_patch", "distance from nearest patch vertex"),
+    "seed": ("dist_from_seed", r"PLE$_\mathrm{seed}$"),
+    "patch": ("dist_from_patch", r"PLE$_\mathrm{patch}$"),
 }
 metric = error_metric
 assert metric in metrics, f"Unknown error_metric {metric!r}, use one of {[*metrics]}."
 metric_column, metric_description = metrics[metric]
-metric_label = f"{metric_description.capitalize()} (mm)"
+metric_label = f"{metric_description} (mm)"  # no capitalize: it would give "Ple"
 
 src_types = ["full", "dipole"]
 # Display names for the source spaces in plots.
@@ -240,7 +240,7 @@ def plot_paired_subject_values(
     value: str, ylabel: str, name: str, metric_suffix: bool = True
 ) -> None:
     """Subject values of both source spaces joined by a line per subject, with the
-    median over subjects and the Wilcoxon p-value, one panel per method."""
+    median over subjects, one panel per method."""
     x = np.arange(len(src_types))
     fig, axes = plt.subplots(
         1, len(methods), figsize=(4.5 * len(methods), 5), sharey=True, squeeze=False
@@ -259,8 +259,7 @@ def plot_paired_subject_values(
         )
         ax.set_xticks(x, hue_order)
         ax.set_xlim(-0.3, len(src_types) - 0.7)
-        p = stats_df.loc[(method, value), "p"]
-        ax.set_title(f"{method}\nWilcoxon p = {p:.3g} (n = {len(wide)})")
+        ax.set_title(method)
     axes[0, 0].set_ylabel(ylabel)
     axes[0, 0].legend()
     fig.tight_layout()
@@ -365,8 +364,20 @@ save_fig(fig, "subject_paired_patches")
 plt.show()
 
 # %% Plot: error and paired difference distributions pooled over subjects
-max_diff_mm = 30  # a few patches differ by > 100 mm
-diff_bin_edges = np.arange(-max_diff_mm, max_diff_mm + 1, 1.0)
+# The differences go up to ~115 mm, with most within ±10 mm: symlog x axis, linear
+# within ±diff_linthresh. The bins are log-spaced beyond it and linear inside it, 10 per
+# displayed decade, so all bins have the same width on the plot.
+diff_linthresh = 1  # mm
+max_abs_diff = paired_df["diff_mm"].abs().max()
+n_log_edges = int(np.ceil(10 * np.log10(max_abs_diff / diff_linthresh))) + 1
+pos_edges = np.logspace(np.log10(diff_linthresh), np.log10(max_abs_diff), n_log_edges)
+diff_bin_edges = np.concatenate(
+    [
+        -pos_edges[::-1],
+        np.linspace(-diff_linthresh, diff_linthresh, 21)[1:-1],
+        pos_edges,
+    ]
+)
 
 # Top row: errors of both source spaces, bottom row: their paired differences.
 fig, axes = plt.subplots(
@@ -398,12 +409,13 @@ for ax, method in zip(axes[0], methods):
         handles.append(ax.axvline(dist.median(), color=pal[src_label], linestyle="--"))
         labels.append(f"{src_label} median {dist.median():.1f} mm")
     ax.legend(handles, labels)
-    ax.set_title(f"{method} ({len(subjects)} subjects)")
+    ax.set_title(method)
     ax.set_xlabel(metric_label)
 for ax, method in zip(axes[1], methods):
     diff = paired_df.loc[paired_df["method"] == method, "diff_mm"]
-    shown = diff.abs() <= max_diff_mm
-    sns.histplot(x=diff[shown], bins=diff_bin_edges, element="step", color="0.5", ax=ax)
+    sns.histplot(x=diff, bins=diff_bin_edges, element="step", color="0.5", ax=ax)
+    ax.set_xscale("symlog", linthresh=diff_linthresh)
+    ax.xaxis.set_major_formatter("{x:g}")  # -10, -1, 0, ... instead of -10^1, -10^0
     ax.axvline(0, color="black", linewidth=1)
     ax.axvline(
         diff.median(),
@@ -416,10 +428,6 @@ for ax, method in zip(axes[1], methods):
             [
                 f"{method}: {diff_name}",
                 f"patch-dipole closer in {100 * (diff < 0).mean():.0f}% of patches",
-                (
-                    f"{(~shown).sum()} patches with |difference| > {max_diff_mm} "
-                    "mm not shown"
-                ),
             ]
         )
     )
@@ -463,10 +471,16 @@ plot_paired_subject_values(
 # subject's patch values are spread to the vertices of the patches (mean where
 # patches overlap, NaN where there is no patch), then the median over subjects is
 # taken for each vertex.
-error_clim = (0, 30)  # mm; a few outliers reach ~140 mm and would wash out the colors
-# Symmetric color limit (mm) of the differences, shared by the methods (and the 3D
-# views); fixed so the seed and patch figures can be compared.
-diff_lim = 5
+# Log color scale of the errors (mm) and symlog of the differences (linear within
+# ±1 mm), shared by the methods and the 3D views; fixed so that the seed and patch
+# figures can be compared. The limits cover the full range of both metrics (errors
+# ~0.1–89 mm, differences ~−15 to +36 mm), so nothing is clipped: the VTK color bars
+# of the 3D views could not show clipping. The ticks are the values labeled on the
+# color bars.
+error_norm = LogNorm(0.1, 100)
+error_ticks = (0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100)
+diff_norm = SymLogNorm(linthresh=1, linscale=1, vmin=-50, vmax=50, base=10)
+diff_ticks = (-50, -10, -1, 0, 1, 10, 50)
 # Columns of the figure (and of the 3D views): data name -> panel label.
 panel_labels = {
     "full": src_type_labels["full"],
@@ -497,12 +511,12 @@ def patch_values_to_flatmap_data(values: pd.Series, reduce=np.nanmedian) -> np.n
         return reduce(subject_data, axis=0)
 
 
-def get_color_map(name: str, diff_lim: float) -> tuple[str, tuple[float, float]]:
-    """Color map and limits of a column: the errors share one, the differences have
-    their own (symmetric, ±diff_lim)."""
+def get_color_map(name: str) -> tuple[str, Normalize, tuple[float, ...]]:
+    """Color map, norm and color bar ticks of a column: the errors share one, the
+    differences have their own."""
     if name == "diff":
-        return diff_cmap, (-diff_lim, diff_lim)
-    return "viridis", error_clim
+        return diff_cmap, diff_norm, diff_ticks
+    return "viridis", error_norm, error_ticks
 
 
 def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None:
@@ -553,9 +567,9 @@ fig, axes = plt.subplots(
 )
 for row, method in enumerate(methods):
     for col, (name, label) in enumerate(panel_labels.items()):
-        cmap, clim = get_color_map(name, diff_lim)
+        cmap, norm, _ = get_color_map(name)
         ax = axes[row, col]
-        draw_flatmap(ax, flatmap_data[(method, name)], cmap, Normalize(*clim))
+        draw_flatmap(ax, flatmap_data[(method, name)], cmap, norm)
         ax.set_title(f"{method}, {label}")
 for name, colorbar_axes, colorbar_label in [
     ("error", axes[:, :2], metric_label),
@@ -563,12 +577,14 @@ for name, colorbar_axes, colorbar_label in [
     # subjects (unlike the difference of means in the cortex peak plot).
     ("diff", axes[:, 2], f"Median of paired differences, {diff_label}"),
 ]:
-    cmap, clim = get_color_map(name, diff_lim)
+    cmap, norm, ticks = get_color_map(name)
     fig.colorbar(
-        ScalarMappable(norm=Normalize(*clim), cmap=cmap),
+        ScalarMappable(norm=norm, cmap=cmap),
         ax=colorbar_axes,
         label=colorbar_label,
         shrink=0.6,
+        ticks=ticks,
+        format="{x:g}",
     )
 fig.suptitle(f"{metric_label}, median over {len(subjects)} subjects")
 save_fig(fig, "group_flatmap")
@@ -584,14 +600,18 @@ def plot_group_3d(
     tris: np.ndarray,
     window_title: str,
     data: dict[tuple[str, str], np.ndarray],
-    color_maps: dict[str, tuple[str, tuple[float, float]]],
+    color_maps: dict[str, tuple[str, Normalize, tuple[float, ...]]],
     bar_titles: tuple[str, str],
 ) -> pvqt.BackgroundPlotter:
     """Grouped 3D view: rows methods, columns full, dipole, difference.
 
     data holds the per-vertex values by (method, column name) and color_maps the color
-    map and limits by column name ("full", "dipole", "diff"). bar_titles are the titles
-    of the full/dipole and the difference color bars.
+    map, norm and color bar ticks by column name ("full", "dipole", "diff"). bar_titles
+    are the titles of the full/dipole and the difference color bars.
+
+    VTK has no symlog color scale, so the panels show the normed data (0–1, values
+    beyond the limits get the end colors) and the color bars label the ticks with
+    their data values.
     """
     # Columns: full, patch-dipole, their color bar, difference, its color bar.
     panel_cols = {"full": 0, "dipole": 1, "diff": 3}
@@ -607,12 +627,18 @@ def plot_group_3d(
     actors = {}
     for row, method in enumerate(methods):
         for name, col in panel_cols.items():
-            cmap, clim = color_maps[name]
+            cmap, norm, ticks = color_maps[name]
             plotter.subplot(row, col)
             mesh = pv.PolyData.from_regular_faces(verts, tris)
-            mesh.point_data["value"] = data[(method, name)]
+            # NaN (no patch) stays NaN; norm masks it.
+            mesh.point_data["value"] = np.ma.filled(norm(data[(method, name)]), np.nan)
             actors[name] = plotter.add_mesh(
-                mesh, scalars="value", cmap=cmap, clim=clim, show_scalar_bar=False
+                mesh,
+                scalars="value",
+                cmap=cmap,
+                clim=(0, 1),
+                show_scalar_bar=False,
+                annotations={float(norm(tick)): f"{tick:g}" for tick in ticks},
             )
             # Text at a fixed position and size (corner positions scale the font).
             plotter.add_text(
@@ -630,6 +656,7 @@ def plot_group_3d(
         plotter.add_scalar_bar(
             title=title,
             mapper=actors[name].mapper,
+            n_labels=0,  # the ticks are annotations with the data values
             color="black",
             vertical=True,
             position_x=0.35,
@@ -670,7 +697,7 @@ if make_3d_plots:
             window_title=f"{metric_label}, median over {len(subjects)} subjects, "
             f"{surface_label}",
             data=flatmap_data,
-            color_maps={name: get_color_map(name, diff_lim) for name in panel_labels},
+            color_maps={name: get_color_map(name) for name in panel_labels},
             bar_titles=("Error (mm)", "Diff (mm)"),
         )
         save_screenshot(plotter, f"group_{surface}")
@@ -681,7 +708,6 @@ if make_3d_plots:
 # the cortex and 0 otherwise: per subject, the fraction of the patches covering a
 # vertex. Across subjects the mean, since the median of so few fractions is coarse.
 # Does not depend on the error metric.
-cortex_diff_lim = 0.5  # symmetric color limit of the difference (fraction)
 in_cortex = results_df.assign(in_cortex=(~results_df["in_cerebellum"]).astype(float))
 in_cortex = in_cortex.set_index(["method", "src_type", "subject", "patch_idx"])[
     "in_cortex"
@@ -696,10 +722,12 @@ for method in methods:
         cortex_data[(method, "dipole")] - cortex_data[(method, "full")]
     )
 cortex_label = "Fraction of peaks in cortex"
+# Color map, norm and color bar ticks of each column, as in get_color_map.
+fraction_ticks = (0, 0.25, 0.5, 0.75, 1)
 cortex_color_maps = {
-    "full": ("rocket_r", (0.0, 1.0)),
-    "dipole": ("rocket_r", (0.0, 1.0)),
-    "diff": (diff_cmap, (-cortex_diff_lim, cortex_diff_lim)),
+    "full": ("rocket_r", Normalize(0, 1), fraction_ticks),
+    "dipole": ("rocket_r", Normalize(0, 1), fraction_ticks),
+    "diff": (diff_cmap, Normalize(-1, 1), (-1, -0.5, 0, 0.5, 1)),
 }
 
 fig, axes = plt.subplots(
@@ -711,20 +739,21 @@ fig, axes = plt.subplots(
 )
 for row, method in enumerate(methods):
     for col, (name, label) in enumerate(panel_labels.items()):
-        cmap, clim = cortex_color_maps[name]
+        cmap, norm, _ = cortex_color_maps[name]
         ax = axes[row, col]
-        draw_flatmap(ax, cortex_data[(method, name)], cmap, Normalize(*clim))
+        draw_flatmap(ax, cortex_data[(method, name)], cmap, norm)
         ax.set_title(f"{method}, {label}")
 for name, colorbar_axes, colorbar_label in [
     ("full", axes[:, :2], cortex_label),
     # Difference of the across-subject means (unlike the median of paired differences
     # in the error flatmap).
-    ("diff", axes[:, 2], f"Difference of means, {diff_name}"),
+    ("diff", axes[:, 2], "Difference"),
 ]:
-    cmap, clim = cortex_color_maps[name]
+    cmap, norm, ticks = cortex_color_maps[name]
     fig.colorbar(
-        ScalarMappable(norm=Normalize(*clim), cmap=cmap),
+        ScalarMappable(norm=norm, cmap=cmap),
         ax=colorbar_axes,
+        ticks=ticks,
         label=colorbar_label,
         shrink=0.6,
     )
@@ -742,7 +771,7 @@ if make_3d_plots:
             f"{surface_label}",
             data=cortex_data,
             color_maps=cortex_color_maps,
-            bar_titles=("Cortex frac.", "Diff of means"),
+            bar_titles=("Cortex frac.", "Difference"),
         )
         save_screenshot(plotter, f"cortex_peaks_{surface}", metric_suffix=False)
         group_plotters.append(plotter)

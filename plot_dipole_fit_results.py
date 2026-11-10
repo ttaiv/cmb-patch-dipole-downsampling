@@ -43,9 +43,9 @@ os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 # scale.
 unexplained_label = "Unexplained variance, 1 − GOF"
 unexplained_cmap = "viridis"
-# Color limits of the surface plot; the patch medians range from ~1e-5 to ~0.13, and
-# values outside the limits are shown in the end colors (extensions of the color bar).
-unexplained_clim = (1e-5, 1e-1)
+# Color limits of the surface plot, covering the patch medians (~1.2e-5 to ~0.13) so
+# that nothing is clipped.
+unexplained_clim = (1e-5, 1)
 # Reference levels marked in both plots: GOF 0.99 and 0.95.
 reference_unexplained = (0.01, 0.05)
 
@@ -323,7 +323,6 @@ colorbar = fig.colorbar(
     label="1 − GOF",
     shrink=0.8,
     pad=0.01,
-    extend="both",  # the patch medians go beyond both limits
 )
 # Reference levels as lines across the color bar, labeled on its left side.
 for unexplained in reference_unexplained:
