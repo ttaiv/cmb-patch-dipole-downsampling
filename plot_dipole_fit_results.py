@@ -1,13 +1,18 @@
 # %% Imports
-import os
 import pickle
 
 import cmb
 import joblib
-import matplotlib
+import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
+import seaborn as sns
+from matplotlib.axes import Axes
+from matplotlib.cm import ScalarMappable
+from matplotlib.colors import LogNorm, Normalize
+from matplotlib.figure import Figure
+from matplotlib.ticker import LogLocator, NullLocator
 
 import dipole
 import helpers
@@ -23,20 +28,8 @@ from config import (
     subjects_file,
 )
 
-# Interactive windows unless a backend is set (e.g. MPLBACKEND=Agg for headless runs).
-if "MPLBACKEND" not in os.environ:
-    matplotlib.use("qtagg")
-
-import matplotlib.pyplot as plt
-import seaborn as sns
-from matplotlib.axes import Axes
-from matplotlib.cm import ScalarMappable
-from matplotlib.colors import LogNorm, Normalize
-from matplotlib.figure import Figure
-from matplotlib.ticker import LogLocator, NullLocator
-
 # VTK renders through X11, so Qt must use xcb on Wayland too.
-os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+# os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
 # %% Settings
 # Fits are shown as the unexplained variance (1 − GOF, as a fraction): the GOF of most
@@ -169,7 +162,7 @@ sns.boxplot(
     x="subject",
     y="unexplained",
     order=subjects,
-    color="#4C72B0",
+    color="0.2",  # dark grey
     fill=False,
     width=0.6,
     linewidth=1.5,
@@ -196,8 +189,7 @@ ax.set_ylabel(unexplained_label)
 ax.yaxis.set_minor_locator(LogLocator(subs=range(2, 10)))
 ax.tick_params(axis="y", which="both", left=True)
 ax.grid(axis="y", which="minor", color="0.92", linewidth=0.5)
-ax.set_title(f"Patch-dipole fits ({fit_df['patch_idx'].nunique()} patches)")
-ax.tick_params(axis="x", rotation=45)
+# ax.set_title(f"Patch-dipole fits ({fit_df['patch_idx'].nunique()} patches)")
 fig.tight_layout()
 save_fig(fig, "unexplained_variance_by_subject")
 plt.show()
