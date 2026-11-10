@@ -34,7 +34,7 @@ import seaborn as sns
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
 from matplotlib.collections import LineCollection
-from matplotlib.colors import LogNorm, Normalize, SymLogNorm
+from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 from pyvista import BasePlotter
 
@@ -471,16 +471,15 @@ plot_paired_subject_values(
 # subject's patch values are spread to the vertices of the patches (mean where
 # patches overlap, NaN where there is no patch), then the median over subjects is
 # taken for each vertex.
-# Log color scale of the errors (mm) and symlog of the differences (linear within
-# ±1 mm), shared by the methods and the 3D views; fixed so that the seed and patch
-# figures can be compared. The limits cover the full range of both metrics (errors
-# ~0.1–89 mm, differences ~−15 to +36 mm), so nothing is clipped: the VTK color bars
-# of the 3D views could not show clipping. The ticks are the values labeled on the
-# color bars.
-error_norm = LogNorm(0.1, 100)
-error_ticks = (0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100)
-diff_norm = SymLogNorm(linthresh=1, linscale=1, vmin=-50, vmax=50, base=10)
-diff_ticks = (-50, -10, -1, 0, 1, 10, 50)
+# Linear color scales (mm) of the errors and the differences, shared by the methods
+# and the 3D views; fixed so that the seed and patch figures can be compared. The
+# errors are clipped at 50 mm (a few sLORETA hotspots reach ~89 mm, ~1% of the
+# vertices), shown by the color bars. The differences (~−15 to +36 mm for both
+# metrics) are not clipped. The ticks are the values labeled on the color bars.
+error_norm = Normalize(0, 50)
+error_ticks = (0, 10, 20, 30, 40, 50)
+diff_norm = Normalize(-40, 40)
+diff_ticks = (-40, -20, 0, 20, 40)
 # Columns of the figure (and of the 3D views): data name -> panel label.
 panel_labels = {
     "full": src_type_labels["full"],
@@ -511,12 +510,13 @@ def patch_values_to_flatmap_data(values: pd.Series, reduce=np.nanmedian) -> np.n
         return reduce(subject_data, axis=0)
 
 
-def get_color_map(name: str) -> tuple[str, Normalize, tuple[float, ...]]:
-    """Color map, norm and color bar ticks of a column: the errors share one, the
+def get_color_map(name: str) -> tuple[str, Normalize, tuple[float, ...], str]:
+    """Color map, norm, color bar ticks and color bar extend ("max" when the values
+    are clipped at the top, as in matplotlib) of a column: the errors share one, the
     differences have their own."""
     if name == "diff":
-        return diff_cmap, diff_norm, diff_ticks
-    return "viridis", error_norm, error_ticks
+        return diff_cmap, diff_norm, diff_ticks, "neither"
+    return "viridis", error_norm, error_ticks, "max"
 
 
 def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None:
@@ -567,7 +567,7 @@ fig, axes = plt.subplots(
 )
 for row, method in enumerate(methods):
     for col, (name, label) in enumerate(panel_labels.items()):
-        cmap, norm, _ = get_color_map(name)
+        cmap, norm, _, _ = get_color_map(name)
         ax = axes[row, col]
         draw_flatmap(ax, flatmap_data[(method, name)], cmap, norm)
         ax.set_title(f"{method}, {label}")
@@ -577,12 +577,13 @@ for name, colorbar_axes, colorbar_label in [
     # subjects (unlike the difference of means in the cortex peak plot).
     ("diff", axes[:, 2], f"Median of paired differences, {diff_label}"),
 ]:
-    cmap, norm, ticks = get_color_map(name)
+    cmap, norm, ticks, extend = get_color_map(name)
     fig.colorbar(
         ScalarMappable(norm=norm, cmap=cmap),
         ax=colorbar_axes,
         label=colorbar_label,
         shrink=0.6,
+        extend=extend,  # arrow at the top when the values are clipped
         ticks=ticks,
         format="{x:g}",
     )
@@ -600,18 +601,20 @@ def plot_group_3d(
     tris: np.ndarray,
     window_title: str,
     data: dict[tuple[str, str], np.ndarray],
-    color_maps: dict[str, tuple[str, Normalize, tuple[float, ...]]],
+    color_maps: dict[str, tuple[str, Normalize, tuple[float, ...], str]],
     bar_titles: tuple[str, str],
 ) -> pvqt.BackgroundPlotter:
     """Grouped 3D view: rows methods, columns full, dipole, difference.
 
     data holds the per-vertex values by (method, column name) and color_maps the color
-    map, norm and color bar ticks by column name ("full", "dipole", "diff"). bar_titles
-    are the titles of the full/dipole and the difference color bars.
+    map, norm, color bar ticks and extend by column name ("full", "dipole", "diff"), as
+    returned by get_color_map. bar_titles are the titles of the full/dipole and the
+    difference color bars.
 
-    VTK has no symlog color scale, so the panels show the normed data (0–1, values
-    beyond the limits get the end colors) and the color bars label the ticks with
-    their data values.
+    The panels show the normed data (0–1, values beyond the limits get the end colors)
+    and the color bars label the ticks with their data values, so any matplotlib norm
+    works. VTK color bars have no extension arrows, so with extend "max" the top tick
+    is labeled "≥ <limit>".
     """
     # Columns: full, patch-dipole, their color bar, difference, its color bar.
     panel_cols = {"full": 0, "dipole": 1, "diff": 3}
@@ -627,7 +630,11 @@ def plot_group_3d(
     actors = {}
     for row, method in enumerate(methods):
         for name, col in panel_cols.items():
-            cmap, norm, ticks = color_maps[name]
+            cmap, norm, ticks, extend = color_maps[name]
+            # Proper minus sign (U+2212) in the negative ticks, as in matplotlib.
+            tick_labels = [f"{tick:g}".replace("-", "\u2212") for tick in ticks]
+            if extend == "max":
+                tick_labels[-1] = f"\u2265 {tick_labels[-1]}"
             plotter.subplot(row, col)
             mesh = pv.PolyData.from_regular_faces(verts, tris)
             # NaN (no patch) stays NaN; norm masks it.
@@ -638,10 +645,8 @@ def plot_group_3d(
                 cmap=cmap,
                 clim=(0, 1),
                 show_scalar_bar=False,
-                # Proper minus sign (U+2212) in the negative ticks, as in matplotlib.
                 annotations={
-                    float(norm(tick)): f"{tick:g}".replace("-", "\u2212")
-                    for tick in ticks
+                    float(norm(tick)): label for tick, label in zip(ticks, tick_labels)
                 },
             )
             # Text at a fixed position and size (corner positions scale the font).
@@ -726,12 +731,12 @@ for method in methods:
         cortex_data[(method, "dipole")] - cortex_data[(method, "full")]
     )
 cortex_label = "Fraction of peaks in cortex"
-# Color map, norm and color bar ticks of each column, as in get_color_map.
+# Color map, norm, color bar ticks and extend of each column, as in get_color_map.
 fraction_ticks = (0, 0.25, 0.5, 0.75, 1)
 cortex_color_maps = {
-    "full": ("rocket_r", Normalize(0, 1), fraction_ticks),
-    "dipole": ("rocket_r", Normalize(0, 1), fraction_ticks),
-    "diff": (diff_cmap, Normalize(-1, 1), (-1, -0.5, 0, 0.5, 1)),
+    "full": ("rocket_r", Normalize(0, 1), fraction_ticks, "neither"),
+    "dipole": ("rocket_r", Normalize(0, 1), fraction_ticks, "neither"),
+    "diff": (diff_cmap, Normalize(-1, 1), (-1, -0.5, 0, 0.5, 1), "neither"),
 }
 
 fig, axes = plt.subplots(
@@ -743,7 +748,7 @@ fig, axes = plt.subplots(
 )
 for row, method in enumerate(methods):
     for col, (name, label) in enumerate(panel_labels.items()):
-        cmap, norm, _ = cortex_color_maps[name]
+        cmap, norm, _, _ = cortex_color_maps[name]
         ax = axes[row, col]
         draw_flatmap(ax, cortex_data[(method, name)], cmap, norm)
         ax.set_title(f"{method}, {label}")
@@ -753,7 +758,7 @@ for name, colorbar_axes, colorbar_label in [
     # in the error flatmap).
     ("diff", axes[:, 2], "Difference"),
 ]:
-    cmap, norm, ticks = cortex_color_maps[name]
+    cmap, norm, ticks, _ = cortex_color_maps[name]
     fig.colorbar(
         ScalarMappable(norm=norm, cmap=cmap),
         ax=colorbar_axes,
