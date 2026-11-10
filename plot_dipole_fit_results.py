@@ -19,6 +19,7 @@ from config import (
     inverse_cerebellum_subsampling,
     inverse_src_file,
     overwrite,
+    subject_labels,
     subjects_file,
 )
 
@@ -41,7 +42,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 # Fits are shown as the unexplained variance (1 − GOF, as a fraction): the GOF of most
 # patches is within 0.001 of 1, but a few go down to ~0.2, so it is plotted on a log
 # scale.
-unexplained_label = "Unexplained variance, 1 − GOF"
+unexplained_label = "1 − GOF"  # U+2212 minus sign
 unexplained_cmap = "viridis"
 # Color limits of the surface plot, covering the patch medians (~1.2e-5 to ~0.13) so
 # that nothing is clipped.
@@ -186,6 +187,9 @@ for unexplained in reference_unexplained:
         fontsize=9,
     )
 ax.set_xlabel("")
+ax.set_xticks(
+    np.arange(len(subjects)), [subject_labels[subject] for subject in subjects]
+)
 ax.set_ylabel(unexplained_label)
 # Minor ticks at 2–9 × each power of ten, with light grid lines (the seaborn style
 # hides the tick marks).
@@ -320,7 +324,7 @@ for name, image in zip(["folded", "inflated"], screenshots):
 colorbar = fig.colorbar(
     ScalarMappable(norm=LogNorm(*unexplained_clim), cmap=unexplained_cmap),
     ax=list(axes.values()),
-    label="1 − GOF",
+    label=unexplained_label,
     shrink=0.8,
     pad=0.01,
 )
