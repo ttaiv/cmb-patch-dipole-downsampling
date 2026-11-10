@@ -15,7 +15,6 @@ from config import (
     cmb_dir,
     dipole_fit_df_file,
     dipole_fit_plots_dir,
-    excluded_subjects,
     get_dipole_fit_results_file,
     inverse_cerebellum_subsampling,
     inverse_src_file,
@@ -44,7 +43,8 @@ os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 # scale.
 unexplained_label = "Unexplained variance, 1 − GOF"
 unexplained_cmap = "viridis"
-# Color limits of the surface plot; the patch medians range from ~1e-5 to ~0.13.
+# Color limits of the surface plot; the patch medians range from ~1e-5 to ~0.13, and
+# values outside the limits are shown in the end colors (extensions of the color bar).
 unexplained_clim = (1e-5, 1e-1)
 # Reference levels marked in both plots: GOF 0.99 and 0.95.
 reference_unexplained = (0.01, 0.05)
@@ -70,13 +70,26 @@ def save_fig(fig: Figure, name: str) -> None:
 
 # %% Make the dataframe of the dipole fits of all subjects, or load an existing one
 # One row per subject and CMB patch. The patches (and their order) are the same for
-# every subject, so patch_idx corresponds across subjects.
+# every subject, so patch_idx corresponds across subjects. The saved dataframe is a
+# cache of the per-subject fit files: it is remade when overwrite is set, when its
+# subjects differ from subjects.txt or when a fit file is newer than it.
+all_subjects = subjects_file.read_text().split()
+fit_files = [get_dipole_fit_results_file(subject) for subject in all_subjects]
+fit_df = None
 if dipole_fit_df_file.exists() and not overwrite:
-    fit_df = pd.read_parquet(dipole_fit_df_file)
-    print(f"Loaded {dipole_fit_df_file}")
-else:
+    cached_df = pd.read_parquet(dipole_fit_df_file)
+    df_mtime = dipole_fit_df_file.stat().st_mtime
+    newer_fits = [f.name for f in fit_files if f.stat().st_mtime > df_mtime]
+    if set(cached_df["subject"]) != set(all_subjects):
+        print(f"Subjects of {dipole_fit_df_file} differ from {subjects_file}, remaking")
+    elif newer_fits:
+        print(f"Fit files newer than {dipole_fit_df_file}: {newer_fits}, remaking")
+    else:
+        fit_df = cached_df
+        print(f"Loaded {dipole_fit_df_file}")
+if fit_df is None:
     rows = []
-    for subject in subjects_file.read_text().split():
+    for subject in all_subjects:
         # Each subject's results also hold the patch sources and measurements (a few
         # hundred MB), so load one subject at a time.
         fit_results: list[dipole.PosRestrictedDipoleFitResult] = joblib.load(
@@ -106,11 +119,8 @@ else:
     fit_df.to_parquet(dipole_fit_df_file, index=False)
     print(f"Saved {len(fit_df)} rows to {dipole_fit_df_file}")
 
-# %% Leave out the excluded subjects
-excluded = sorted(set(fit_df["subject"]) & set(excluded_subjects))
-fit_df = pd.DataFrame(fit_df[~fit_df["subject"].isin(excluded)])
+# %% Subjects and unexplained variance
 subjects = sorted(fit_df["subject"].unique())
-print(f"Excluded subjects: {excluded}")
 print(f"{len(subjects)} subjects, {fit_df['patch_idx'].nunique()} patches each")
 # The dipole fits store the GOF in percent.
 fit_df["unexplained"] = 1 - fit_df["gof"] / 100
@@ -313,7 +323,7 @@ colorbar = fig.colorbar(
     label="1 − GOF",
     shrink=0.8,
     pad=0.01,
-    extend="max",
+    extend="both",  # the patch medians go beyond both limits
 )
 # Reference levels as lines across the color bar, labeled on its left side.
 for unexplained in reference_unexplained:

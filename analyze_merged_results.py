@@ -559,7 +559,9 @@ for row, method in enumerate(methods):
         ax.set_title(f"{method}, {label}")
 for name, colorbar_axes, colorbar_label in [
     ("error", axes[:, :2], metric_label),
-    ("diff", axes[:, 2], diff_label),
+    # Per patch paired differences, spread to the vertices and then the median over
+    # subjects (unlike the difference of means in the cortex peak plot).
+    ("diff", axes[:, 2], f"Median of paired differences, {diff_label}"),
 ]:
     cmap, clim = get_color_map(name, diff_lim)
     fig.colorbar(
@@ -715,7 +717,9 @@ for row, method in enumerate(methods):
         ax.set_title(f"{method}, {label}")
 for name, colorbar_axes, colorbar_label in [
     ("full", axes[:, :2], cortex_label),
-    ("diff", axes[:, 2], f"{cortex_label}, {diff_name}"),
+    # Difference of the across-subject means (unlike the median of paired differences
+    # in the error flatmap).
+    ("diff", axes[:, 2], f"Difference of means, {diff_name}"),
 ]:
     cmap, clim = cortex_color_maps[name]
     fig.colorbar(
@@ -738,7 +742,7 @@ if make_3d_plots:
             f"{surface_label}",
             data=cortex_data,
             color_maps=cortex_color_maps,
-            bar_titles=("Cortex frac.", "Diff"),
+            bar_titles=("Cortex frac.", "Diff of means"),
         )
         save_screenshot(plotter, f"cortex_peaks_{surface}", metric_suffix=False)
         group_plotters.append(plotter)

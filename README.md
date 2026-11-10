@@ -17,6 +17,8 @@
 15. `merge_subject_results.py` - Merge the results of all subjects in `subjects.txt` into one file (run after every subject has finished step 13).
 16. `analyze_merged_results.py` - Summarize and visualize the results of all subjects (figures in the `png/` and `pdf/` subdirectories of `plots/poisson_group/`). Subjects in `excluded_subjects` in `config.py` are left out, and `error_metric` in `config.py` chooses the localization error.
 
+`plot_dipole_fit_results.py` plots the goodness of fit of the patch-dipole fits of all subjects in `subjects.txt` (run after step 7 has finished for every subject; figures in the `png/` and `pdf/` subdirectories of `plots/dipole_fit/`). It caches a table of all subjects' fits next to the dipole fit results and remakes it when the subjects or fit files change.
+
 `calculate_snr.py` (SNR of each simulated patch) is not currently part of the pipeline. It loads all simulated and clean evokeds at once, which takes ~15 GB of memory for 1000 patches.
 
 # Simulation patches
