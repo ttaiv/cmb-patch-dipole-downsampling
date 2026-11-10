@@ -356,7 +356,7 @@ for ax, method in zip(axes[:, 0], methods):
     fig.colorbar(
         ScalarMappable(norm=norm, cmap=diff_cmap),
         ax=ax,
-        label=diff_label,
+        label="Difference (mm)",
         extend="both",
     )
 axes[-1, 0].tick_params(axis="x", rotation=45)
@@ -424,15 +424,16 @@ for ax, method in zip(axes[1], methods):
         linestyle="--",
         label=f"median {diff.median():.1f} mm",
     )
+    # The method is in the title of the error histogram above.
     ax.set_title(
         "\n".join(
             [
-                f"{method}: {diff_name}",
+                diff_name,
                 f"patch-dipole closer in {100 * (diff < 0).mean():.0f}% of patches",
             ]
         )
     )
-    ax.set_xlabel(f"{diff_name.capitalize()}, {metric_description} (mm)")
+    ax.set_xlabel("Difference (mm)")
     ax.legend()
 fig.tight_layout()
 save_fig(fig, "error_distribution")
@@ -647,23 +648,41 @@ def plot_group_3d(
     works. VTK color bars have no extension arrows, so the end ticks of clipped ends
     (extend "max", "min" or "both") are labeled "≥ <limit>" / "≤ <limit>".
 
-    As in the flatmap, the source spaces are column titles (top row) and the methods
-    row titles (first column).
+    As in the flatmap, the source spaces are column titles and the methods row
+    titles.
     """
-    # Columns: row titles, full, patch-dipole, their color bar, difference, its color
-    # bar. The row titles have their own column so that they don't cover the meshes.
+    # Rows: column titles, then one per method. Columns: row titles, full,
+    # patch-dipole, their color bar, difference, its color bar. The titles have their
+    # own row and column so that they don't cover the meshes. The window is about as
+    # high as the wide meshes need (VTK fits a mesh to the panel height, so the zoom
+    # below makes the meshes fill the panel width).
     panel_cols = {"full": 1, "dipole": 2, "diff": 4}
     plotter = pvqt.BackgroundPlotter(
-        shape=(len(methods), 6),
-        col_weights=[0.1, 1, 1, 0.3, 1, 0.3],
-        groups=[(np.s_[:], 3), (np.s_[:], 5)],  # color bar columns span all rows
-        window_size=(1800, 900),
+        shape=(len(methods) + 1, 6),
+        row_weights=[0.15] + [1] * len(methods),
+        # The last column is wider for its longer color bar title.
+        col_weights=[0.1, 1, 1, 0.3, 1, 0.45],
+        # Color bar columns span all method rows.
+        groups=[(np.s_[1:], 3), (np.s_[1:], 5)],
+        window_size=(1800, 600),
         border=False,
         title=window_title,
     )
     plotter.set_background("white")
+    # Column titles (pyvista has no subplot titles).
+    for name, col in panel_cols.items():
+        plotter.subplot(0, col)
+        col_title = plotter.add_text(
+            panel_labels[name],
+            position=(0.5, 0.5),
+            viewport=True,
+            font_size=16,
+            color="black",
+        )
+        col_title.prop.justification_horizontal = "center"
+        col_title.prop.justification_vertical = "center"
     actors = {}
-    for row, method in enumerate(methods):
+    for row, method in enumerate(methods, start=1):
         plotter.subplot(row, 0)
         row_title = plotter.add_text(
             method, position=(0.5, 0.5), viewport=True, font_size=16, color="black"
@@ -693,23 +712,11 @@ def plot_group_3d(
                     float(norm(tick)): label for tick, label in zip(ticks, tick_labels)
                 },
             )
-            # Column titles at a fixed position and size in the top panels (pyvista
-            # has no subplot titles; corner positions would scale the font).
-            if row == 0:
-                title = plotter.add_text(
-                    panel_labels[name],
-                    position=(0.5, 0.95),
-                    viewport=True,
-                    font_size=16,
-                    color="black",
-                )
-                title.prop.justification_horizontal = "center"
-                title.prop.justification_vertical = "top"
     # Color bars in their own columns (one for the errors, one for the differences).
     # Short titles because the color bar columns are narrow (metric in the window
     # title). They must differ: pyvista shares the color map of bars with one title.
     for name, col, title in [("full", 3, bar_titles[0]), ("diff", 5, bar_titles[1])]:
-        plotter.subplot(0, col)
+        plotter.subplot(1, col)
         plotter.add_scalar_bar(
             title=title,
             mapper=actors[name].mapper,
@@ -723,15 +730,15 @@ def plot_group_3d(
         )
     # Same view as cmb.visualization.plot_normal. Set on the first panel only:
     # link_views gives every panel its camera (all panels show the same surface).
-    plotter.subplot(0, panel_cols["full"])
+    plotter.subplot(1, panel_cols["full"])
     plotter.camera.position = (0, -1, 0)
     plotter.camera.up = (0, 0, 1)
     plotter.camera.focal_point = pv.PolyData(verts).center
     plotter.reset_camera()
-    plotter.camera.zoom(1.3)  # crop margins (more would cut the mesh sides)
+    plotter.camera.zoom(1.9)  # fill the panel width (more would cut the mesh sides)
     # Rotate/zoom all panels together with the camera of the first mesh panel (the
-    # default would take the camera of the first, empty row-title panel).
-    plotter.link_views(plotter.renderers.loc_to_index((0, panel_cols["full"])))
+    # default would take the camera of the first, empty title panel).
+    plotter.link_views(plotter.renderers.loc_to_index((1, panel_cols["full"])))
     plotter.render()  # make the Qt render window up to date for the screenshot
     return plotter
 
@@ -757,7 +764,7 @@ if make_3d_plots:
             f"{surface_label}",
             data=flatmap_data,
             color_maps={name: get_color_map(name) for name in panel_labels},
-            bar_titles=("Error (mm)", "Diff (mm)"),
+            bar_titles=("Error (mm)", "Difference (mm)"),
         )
         save_screenshot(plotter, f"group_{surface}")
         group_plotters.append(plotter)
@@ -786,7 +793,9 @@ fraction_ticks = (0, 0.25, 0.5, 0.75, 1)
 cortex_color_maps = {
     "full": ("rocket_r", Normalize(0, 1), fraction_ticks, "neither"),
     "dipole": ("rocket_r", Normalize(0, 1), fraction_ticks, "neither"),
-    "diff": (diff_cmap, Normalize(-1, 1), (-1, -0.5, 0, 0.5, 1), "neither"),
+    # The differences span ~−0.14 to +0.94: clipped at ±0.5 for contrast in the
+    # typical 0.1–0.3 increases, which only clips a few anterior-lobe spots at the top.
+    "diff": (diff_cmap, Normalize(-0.5, 0.5), (-0.5, -0.25, 0, 0.25, 0.5), "max"),
 }
 
 fig, axes = plt.subplots(
@@ -808,10 +817,11 @@ for name, colorbar_axes, colorbar_label in [
     # in the error flatmap).
     ("diff", axes[:, 2], "Difference"),
 ]:
-    cmap, norm, ticks, _ = cortex_color_maps[name]
+    cmap, norm, ticks, extend = cortex_color_maps[name]
     fig.colorbar(
         ScalarMappable(norm=norm, cmap=cmap),
         ax=colorbar_axes,
+        extend=extend,  # arrow at the top when the values are clipped
         ticks=ticks,
         label=colorbar_label,
         shrink=0.6,
