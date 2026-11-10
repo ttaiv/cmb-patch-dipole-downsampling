@@ -20,6 +20,7 @@ from config import (
     overwrite,
     simulation_cerebellum_subsampling,
     simulation_src_file,
+    subject_labels,
 )
 from config import subject as mesh_subject
 
@@ -116,6 +117,7 @@ results_df = pd.read_parquet(merged_localization_results_file)
 excluded = sorted(set(results_df["subject"]) & set(excluded_subjects))
 results_df = results_df[~results_df["subject"].isin(excluded)].copy()
 subjects = sorted(results_df["subject"].unique())
+subject_tick_labels = [subject_labels[subject] for subject in subjects]
 print(f"Excluded subjects: {excluded}")
 print(f"{len(subjects)} subjects in the analysis: {subjects}")
 print(f"Error metric: {metric_description}")
@@ -303,6 +305,7 @@ for ax, method in zip(axes[:, 0], methods):
         ax.legend(title=None, loc="upper left", bbox_to_anchor=(1.01, 1))
     else:
         ax.get_legend().remove()
+axes[-1, 0].set_xticks(np.arange(len(subjects)), subject_tick_labels)
 axes[-1, 0].tick_params(axis="x", rotation=45)
 fig.tight_layout()
 save_fig(fig, "subject_distributions")
@@ -348,7 +351,7 @@ for ax, method in zip(axes[:, 0], methods):
         zorder=3,
     )
     ax.set_yscale("log")
-    ax.set_xticks(np.arange(len(subjects)), subjects)
+    ax.set_xticks(np.arange(len(subjects)), subject_tick_labels)
     ax.set_title(method)
     ax.set_ylabel(metric_label)
     # Color bar without the line transparency so its colors stay readable; the
@@ -457,6 +460,7 @@ for ax, method in zip(axes[:, 0], methods):
     ax.set_title(f"{method} (negative = patch-dipole closer, outliers not shown)")
     ax.set_xlabel("")
     ax.set_ylabel(diff_label)
+axes[-1, 0].set_xticks(np.arange(len(subjects)), subject_tick_labels)
 axes[-1, 0].tick_params(axis="x", rotation=45)
 fig.suptitle(metric_label)
 fig.tight_layout()
