@@ -638,7 +638,11 @@ def plot_group_3d(
                 cmap=cmap,
                 clim=(0, 1),
                 show_scalar_bar=False,
-                annotations={float(norm(tick)): f"{tick:g}" for tick in ticks},
+                # Proper minus sign (U+2212) in the negative ticks, as in matplotlib.
+                annotations={
+                    float(norm(tick)): f"{tick:g}".replace("-", "\u2212")
+                    for tick in ticks
+                },
             )
             # Text at a fixed position and size (corner positions scale the font).
             plotter.add_text(
