@@ -639,13 +639,16 @@ def plot_group_3d(
     data: dict[tuple[str, str], np.ndarray],
     color_maps: dict[str, tuple[str, Normalize, tuple[float, ...], str]],
     bar_titles: tuple[str, str],
+    view_direction: tuple[float, float, float],
+    view_up: tuple[float, float, float],
 ) -> pvqt.BackgroundPlotter:
     """Grouped 3D view: rows methods, columns full, dipole, difference.
 
     data holds the per-vertex values by (method, column name) and color_maps the color
     map, norm, color bar ticks and extend by column name ("full", "dipole", "diff"), as
     returned by get_color_map. bar_titles are the titles of the full/dipole and the
-    difference color bars.
+    difference color bars. The camera looks at the mesh center from view_direction
+    (relative to the center), with view_up pointing up.
 
     The panels show the normed data (0–1, values beyond the limits get the end colors)
     and the color bars label the ticks with their data values, so any matplotlib norm
@@ -732,12 +735,13 @@ def plot_group_3d(
             height=0.6,
             width=0.25,
         )
-    # Same view as cmb.visualization.plot_normal. Set on the first panel only:
-    # link_views gives every panel its camera (all panels show the same surface).
+    # Set on the first panel only: link_views gives every panel its camera (all
+    # panels show the same surface).
     plotter.subplot(1, panel_cols["full"])
-    plotter.camera.position = (0, -1, 0)
-    plotter.camera.up = (0, 0, 1)
-    plotter.camera.focal_point = pv.PolyData(verts).center
+    center = np.array(pv.PolyData(verts).center)
+    plotter.camera.focal_point = center
+    plotter.camera.position = center + view_direction
+    plotter.camera.up = view_up
     plotter.reset_camera()
     plotter.camera.zoom(1.9)  # fill the panel width (more would cut the mesh sides)
     # Rotate/zoom all panels together with the camera of the first mesh panel (the
@@ -747,7 +751,11 @@ def plot_group_3d(
     return plotter
 
 
-# Surfaces of the 3D views, also used by the cortex peak views below.
+# Surfaces of the 3D views, also used by the cortex peak views below: vertices,
+# triangles, label, and the camera direction (from the mesh center) and up vector of
+# a posterior view. The folded mesh is in the MRI frame, viewed from -y with z up as
+# in cmb.visualization.plot_normal. The inflated atlas mesh is rotated relative to it
+# (x flipped, y and z swapped), so the same view is from -z with y up.
 cb_src = mne.read_source_spaces(simulation_src_file)[1]
 dense_idx = cerebellum_geo["dw_data"][simulation_cerebellum_subsampling]
 surfaces = {
@@ -755,12 +763,21 @@ surfaces = {
         cerebellum_geo["verts_inflated_fs"][dense_idx],
         cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_tris"],
         "inflated atlas",
+        (0, 0, -1),
+        (0, 1, 0),
     ),
-    "folded": (cb_src["rr"], cb_src["tris"], f"{mesh_subject} mesh"),
+    "folded": (
+        cb_src["rr"],
+        cb_src["tris"],
+        f"{mesh_subject} mesh",
+        (0, -1, 0),
+        (0, 0, 1),
+    ),
 }
 group_plotters = []  # keep references so the windows stay open
 if make_3d_plots:
-    for surface, (verts, tris, surface_label) in surfaces.items():
+    for surface, surface_info in surfaces.items():
+        verts, tris, surface_label, view_direction, view_up = surface_info
         plotter = plot_group_3d(
             verts,
             tris,
@@ -769,6 +786,8 @@ if make_3d_plots:
             data=flatmap_data,
             color_maps={name: get_color_map(name) for name in panel_labels},
             bar_titles=("Error (mm)", "Difference (mm)"),
+            view_direction=view_direction,
+            view_up=view_up,
         )
         save_screenshot(plotter, f"group_{surface}")
         group_plotters.append(plotter)
@@ -836,7 +855,8 @@ plt.show()
 
 # %% Plot: where the peak goes to the cortex in 3D, inflated atlas and folded mesh
 if make_3d_plots:
-    for surface, (verts, tris, surface_label) in surfaces.items():
+    for surface, surface_info in surfaces.items():
+        verts, tris, surface_label, view_direction, view_up = surface_info
         plotter = plot_group_3d(
             verts,
             tris,
@@ -845,6 +865,8 @@ if make_3d_plots:
             data=cortex_data,
             color_maps=cortex_color_maps,
             bar_titles=("Cortex frac.", "Difference"),
+            view_direction=view_direction,
+            view_up=view_up,
         )
         save_screenshot(plotter, f"cortex_peaks_{surface}", metric_suffix=False)
         group_plotters.append(plotter)

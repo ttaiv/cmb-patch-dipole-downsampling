@@ -268,6 +268,15 @@ plotters = {
         offscreen=True,
     ),
 }
+# The inflated atlas mesh is rotated relative to the folded mesh (MRI frame): x is
+# flipped and y and z are swapped. cmb views both from -y with z up, so view the
+# inflated mesh from the matching direction, -z with y up (posterior view).
+inflated_plotter = plotters["inflated"]
+center = np.array(inflated_plotter.center)
+inflated_plotter.camera.focal_point = center
+inflated_plotter.camera.position = center + (0, 0, -1)
+inflated_plotter.camera.up = (0, 1, 0)
+inflated_plotter.reset_camera()  # pyright: ignore[reportCallIssue]  # stubs miss self
 
 
 def crop_white(image: np.ndarray, margin: int = 5) -> np.ndarray:
