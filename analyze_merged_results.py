@@ -93,10 +93,16 @@ def save_fig(fig: Figure, name: str, metric_suffix: bool = True) -> None:
         print(f"Saved {fname}")
 
 
-def save_screenshot(plotter: BasePlotter, name: str) -> None:
+def save_screenshot(
+    plotter: BasePlotter, name: str, metric_suffix: bool = True
+) -> None:
     """Save a 3D view as PNG to the png subdirectory of the group plots directory
-    unless it already exists."""
-    fname = group_plots_dir / "png" / f"{name}_{metric}.png"
+    unless it already exists.
+
+    The file name gets the error metric as a suffix unless metric_suffix is False.
+    """
+    stem = f"{name}_{metric}" if metric_suffix else name
+    fname = group_plots_dir / "png" / f"{stem}.png"
     if fname.exists() and not overwrite:
         print(f"Not overwriting existing {fname}")
         return
@@ -473,8 +479,9 @@ patch_vertices = results_df.drop_duplicates(["subject", "patch_idx"]).set_index(
 )["patch_vertices"]
 
 
-def patch_values_to_flatmap_data(values: pd.Series) -> np.ndarray:
-    """Median over subjects of per-patch values (indexed by subject and patch_idx)."""
+def patch_values_to_flatmap_data(values: pd.Series, reduce=np.nanmedian) -> np.ndarray:
+    """Median (or another reduce over axis 0) over subjects of per-patch values
+    (indexed by subject and patch_idx)."""
     subject_data = []
     for subject, subject_values in values.groupby(level="subject"):
         value_sum = np.zeros(n_vertices)
@@ -487,7 +494,7 @@ def patch_values_to_flatmap_data(values: pd.Series) -> np.ndarray:
             subject_data.append(value_sum / n_patches)
     with warnings.catch_warnings():  # vertices without a patch in any subject
         warnings.simplefilter("ignore", RuntimeWarning)
-        return np.nanmedian(subject_data, axis=0)
+        return reduce(subject_data, axis=0)
 
 
 def get_color_map(name: str, diff_lim: float) -> tuple[str, tuple[float, float]]:
@@ -571,9 +578,19 @@ plt.show()
 
 
 def plot_group_3d(
-    verts: np.ndarray, tris: np.ndarray, window_title: str
+    verts: np.ndarray,
+    tris: np.ndarray,
+    window_title: str,
+    data: dict[tuple[str, str], np.ndarray],
+    color_maps: dict[str, tuple[str, tuple[float, float]]],
+    bar_titles: tuple[str, str],
 ) -> pvqt.BackgroundPlotter:
-    """Grouped 3D view: rows methods, columns full, dipole, difference."""
+    """Grouped 3D view: rows methods, columns full, dipole, difference.
+
+    data holds the per-vertex values by (method, column name) and color_maps the color
+    map and limits by column name ("full", "dipole", "diff"). bar_titles are the titles
+    of the full/dipole and the difference color bars.
+    """
     # Columns: full, patch-dipole, their color bar, difference, its color bar.
     panel_cols = {"full": 0, "dipole": 1, "diff": 3}
     plotter = pvqt.BackgroundPlotter(
@@ -588,12 +605,12 @@ def plot_group_3d(
     actors = {}
     for row, method in enumerate(methods):
         for name, col in panel_cols.items():
-            cmap, clim = get_color_map(name, diff_lim)
+            cmap, clim = color_maps[name]
             plotter.subplot(row, col)
             mesh = pv.PolyData.from_regular_faces(verts, tris)
-            mesh.point_data["value_mm"] = flatmap_data[(method, name)]
+            mesh.point_data["value"] = data[(method, name)]
             actors[name] = plotter.add_mesh(
-                mesh, scalars="value_mm", cmap=cmap, clim=clim, show_scalar_bar=False
+                mesh, scalars="value", cmap=cmap, clim=clim, show_scalar_bar=False
             )
             # Text at a fixed position and size (corner positions scale the font).
             plotter.add_text(
@@ -606,7 +623,7 @@ def plot_group_3d(
     # Color bars in their own columns (one for the errors, one for the differences).
     # Short titles because the color bar columns are narrow (metric in the window
     # title). They must differ: pyvista shares the color map of bars with one title.
-    for name, col, title in [("full", 2, "Error (mm)"), ("diff", 4, "Diff (mm)")]:
+    for name, col, title in [("full", 2, bar_titles[0]), ("diff", 4, bar_titles[1])]:
         plotter.subplot(0, col)
         plotter.add_scalar_bar(
             title=title,
@@ -631,26 +648,99 @@ def plot_group_3d(
     return plotter
 
 
+# Surfaces of the 3D views, also used by the cortex peak views below.
+cb_src = mne.read_source_spaces(simulation_src_file)[1]
+dense_idx = cerebellum_geo["dw_data"][simulation_cerebellum_subsampling]
+surfaces = {
+    "inflated": (
+        cerebellum_geo["verts_inflated_fs"][dense_idx],
+        cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_tris"],
+        "inflated atlas",
+    ),
+    "folded": (cb_src["rr"], cb_src["tris"], f"{mesh_subject} mesh"),
+}
 group_plotters = []  # keep references so the windows stay open
 if make_3d_plots:
-    cb_src = mne.read_source_spaces(simulation_src_file)[1]
-    dense_idx = cerebellum_geo["dw_data"][simulation_cerebellum_subsampling]
-    surfaces = {
-        "inflated": (
-            cerebellum_geo["verts_inflated_fs"][dense_idx],
-            cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_tris"],
-            "inflated atlas",
-        ),
-        "folded": (cb_src["rr"], cb_src["tris"], f"{mesh_subject} mesh"),
-    }
     for surface, (verts, tris, surface_label) in surfaces.items():
         plotter = plot_group_3d(
             verts,
             tris,
             window_title=f"{metric_label}, median over {len(subjects)} subjects, "
             f"{surface_label}",
+            data=flatmap_data,
+            color_maps={name: get_color_map(name, diff_lim) for name in panel_labels},
+            bar_titles=("Error (mm)", "Diff (mm)"),
         )
         save_screenshot(plotter, f"group_{surface}")
+        group_plotters.append(plotter)
+
+# %% Plot: where in the cerebellum the peak goes to the cortex (flatmap)
+# Same per-vertex spreading as the error flatmap, with 1 for a patch whose peak is in
+# the cortex and 0 otherwise: per subject, the fraction of the patches covering a
+# vertex. Across subjects the mean, since the median of so few fractions is coarse.
+# Does not depend on the error metric.
+cortex_diff_lim = 0.5  # symmetric color limit of the difference (fraction)
+in_cortex = results_df.assign(in_cortex=(~results_df["in_cerebellum"]).astype(float))
+in_cortex = in_cortex.set_index(["method", "src_type", "subject", "patch_idx"])[
+    "in_cortex"
+].sort_index()
+cortex_data = {}
+for method in methods:
+    for src_type in src_types:
+        cortex_data[(method, src_type)] = patch_values_to_flatmap_data(
+            in_cortex.loc[(method, src_type)], reduce=np.nanmean
+        )
+    cortex_data[(method, "diff")] = (
+        cortex_data[(method, "dipole")] - cortex_data[(method, "full")]
+    )
+cortex_label = "Fraction of peaks in cortex"
+cortex_color_maps = {
+    "full": ("rocket_r", (0.0, 1.0)),
+    "dipole": ("rocket_r", (0.0, 1.0)),
+    "diff": (diff_cmap, (-cortex_diff_lim, cortex_diff_lim)),
+}
+
+fig, axes = plt.subplots(
+    len(methods),
+    len(panel_labels),
+    figsize=(4.5 * len(panel_labels), 5.5 * len(methods)),
+    squeeze=False,
+    layout="constrained",
+)
+for row, method in enumerate(methods):
+    for col, (name, label) in enumerate(panel_labels.items()):
+        cmap, clim = cortex_color_maps[name]
+        ax = axes[row, col]
+        draw_flatmap(ax, cortex_data[(method, name)], cmap, Normalize(*clim))
+        ax.set_title(f"{method}, {label}")
+for name, colorbar_axes, colorbar_label in [
+    ("full", axes[:, :2], cortex_label),
+    ("diff", axes[:, 2], f"{cortex_label}, {diff_name}"),
+]:
+    cmap, clim = cortex_color_maps[name]
+    fig.colorbar(
+        ScalarMappable(norm=Normalize(*clim), cmap=cmap),
+        ax=colorbar_axes,
+        label=colorbar_label,
+        shrink=0.6,
+    )
+fig.suptitle(f"{cortex_label}, mean over {len(subjects)} subjects")
+save_fig(fig, "cortex_peaks_flatmap", metric_suffix=False)
+plt.show()
+
+# %% Plot: where the peak goes to the cortex in 3D, inflated atlas and folded mesh
+if make_3d_plots:
+    for surface, (verts, tris, surface_label) in surfaces.items():
+        plotter = plot_group_3d(
+            verts,
+            tris,
+            window_title=f"{cortex_label}, mean over {len(subjects)} subjects, "
+            f"{surface_label}",
+            data=cortex_data,
+            color_maps=cortex_color_maps,
+            bar_titles=("Cortex frac.", "Diff"),
+        )
+        save_screenshot(plotter, f"cortex_peaks_{surface}", metric_suffix=False)
         group_plotters.append(plotter)
 
 # %%
