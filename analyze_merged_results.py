@@ -36,6 +36,7 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.collections import LineCollection
 from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
+from matplotlib.transforms import Bbox
 from pyvista import BasePlotter
 
 # VTK renders through X11, so Qt must use xcb on Wayland too.
@@ -473,13 +474,13 @@ plot_paired_subject_values(
 # taken for each vertex.
 # Linear color scales (mm) of the errors and the differences, shared by the methods
 # and the 3D views; fixed so that the seed and patch figures can be compared. The
-# errors are clipped at 50 mm (a few sLORETA hotspots reach ~89 mm, ~1% of the
-# vertices), shown by the color bars. The differences (~−15 to +36 mm for both
-# metrics) are not clipped. The ticks are the values labeled on the color bars.
-error_norm = Normalize(0, 50)
-error_ticks = (0, 10, 20, 30, 40, 50)
-diff_norm = Normalize(-40, 40)
-diff_ticks = (-40, -20, 0, 20, 40)
+# errors are clipped at 30 mm (sLORETA hotspots reach ~89 mm) and the differences at
+# ±10 mm (they span ~−14 to +36 mm for both metrics); the color bars show the
+# clipping. The ticks are the values labeled on the color bars.
+error_norm = Normalize(0, 30)
+error_ticks = (0, 5, 10, 15, 20, 25, 30)
+diff_norm = Normalize(-10, 10)
+diff_ticks = (-10, -5, 0, 5, 10)
 # Columns of the figure (and of the 3D views): data name -> panel label.
 panel_labels = {
     "full": src_type_labels["full"],
@@ -511,11 +512,10 @@ def patch_values_to_flatmap_data(values: pd.Series, reduce=np.nanmedian) -> np.n
 
 
 def get_color_map(name: str) -> tuple[str, Normalize, tuple[float, ...], str]:
-    """Color map, norm, color bar ticks and color bar extend ("max" when the values
-    are clipped at the top, as in matplotlib) of a column: the errors share one, the
-    differences have their own."""
+    """Color map, norm, color bar ticks and color bar extend (the clipped ends, as in
+    matplotlib) of a column: the errors share one, the differences have their own."""
     if name == "diff":
-        return diff_cmap, diff_norm, diff_ticks, "neither"
+        return diff_cmap, diff_norm, diff_ticks, "both"
     return "viridis", error_norm, error_ticks, "max"
 
 
@@ -557,6 +557,22 @@ flatmap_data = {
     for name, column in columns.items()
 }
 
+
+def axes_content_bbox(ax: Axes):
+    """Bbox (display coordinates) of an axes and its texts, for placing a row title
+    left of the flatmap annotations. The texts present now are used, so call this
+    before adding the title itself."""
+    texts = list(ax.texts)
+
+    def get_bbox(renderer) -> Bbox:
+        return Bbox.union(
+            [ax.get_window_extent(renderer)]
+            + [text.get_window_extent(renderer) for text in texts]
+        )
+
+    return get_bbox
+
+
 # Rows: methods, columns: full, patch-dipole, difference.
 fig, axes = plt.subplots(
     len(methods),
@@ -570,12 +586,27 @@ for row, method in enumerate(methods):
         cmap, norm, _, _ = get_color_map(name)
         ax = axes[row, col]
         draw_flatmap(ax, flatmap_data[(method, name)], cmap, norm)
-        ax.set_title(f"{method}, {label}")
+        # Source spaces as column titles (top row) and methods as row titles (left).
+        if row == 0:
+            ax.set_title(label, fontsize="x-large")
+        if col == 0:
+            ax.annotate(
+                method,
+                xy=(0, 0.5),
+                # Left of the anatomical labels, which are drawn left of the flatmap.
+                xycoords=axes_content_bbox(ax),
+                xytext=(-10, 0),
+                textcoords="offset points",
+                rotation=90,
+                ha="right",
+                va="center",
+                fontsize="x-large",
+            )
+# The difference is the median over subjects of the per-patch paired differences
+# spread to the vertices (unlike the difference of means in the cortex peak plot).
 for name, colorbar_axes, colorbar_label in [
     ("error", axes[:, :2], metric_label),
-    # Per patch paired differences, spread to the vertices and then the median over
-    # subjects (unlike the difference of means in the cortex peak plot).
-    ("diff", axes[:, 2], f"Median of paired differences, {diff_label}"),
+    ("diff", axes[:, 2], "Difference (mm)"),
 ]:
     cmap, norm, ticks, extend = get_color_map(name)
     fig.colorbar(
@@ -613,15 +644,19 @@ def plot_group_3d(
 
     The panels show the normed data (0–1, values beyond the limits get the end colors)
     and the color bars label the ticks with their data values, so any matplotlib norm
-    works. VTK color bars have no extension arrows, so with extend "max" the top tick
-    is labeled "≥ <limit>".
+    works. VTK color bars have no extension arrows, so the end ticks of clipped ends
+    (extend "max", "min" or "both") are labeled "≥ <limit>" / "≤ <limit>".
+
+    As in the flatmap, the source spaces are column titles (top row) and the methods
+    row titles (first column).
     """
-    # Columns: full, patch-dipole, their color bar, difference, its color bar.
-    panel_cols = {"full": 0, "dipole": 1, "diff": 3}
+    # Columns: row titles, full, patch-dipole, their color bar, difference, its color
+    # bar. The row titles have their own column so that they don't cover the meshes.
+    panel_cols = {"full": 1, "dipole": 2, "diff": 4}
     plotter = pvqt.BackgroundPlotter(
-        shape=(len(methods), 5),
-        col_weights=[1, 1, 0.25, 1, 0.25],
-        groups=[(np.s_[:], 2), (np.s_[:], 4)],  # color bar columns span all rows
+        shape=(len(methods), 6),
+        col_weights=[0.1, 1, 1, 0.3, 1, 0.3],
+        groups=[(np.s_[:], 3), (np.s_[:], 5)],  # color bar columns span all rows
         window_size=(1800, 900),
         border=False,
         title=window_title,
@@ -629,12 +664,21 @@ def plot_group_3d(
     plotter.set_background("white")
     actors = {}
     for row, method in enumerate(methods):
+        plotter.subplot(row, 0)
+        row_title = plotter.add_text(
+            method, position=(0.5, 0.5), viewport=True, font_size=16, color="black"
+        )
+        row_title.prop.orientation = 90
+        row_title.prop.justification_horizontal = "center"
+        row_title.prop.justification_vertical = "center"
         for name, col in panel_cols.items():
             cmap, norm, ticks, extend = color_maps[name]
             # Proper minus sign (U+2212) in the negative ticks, as in matplotlib.
             tick_labels = [f"{tick:g}".replace("-", "\u2212") for tick in ticks]
-            if extend == "max":
+            if extend in ("max", "both"):
                 tick_labels[-1] = f"\u2265 {tick_labels[-1]}"
+            if extend in ("min", "both"):
+                tick_labels[0] = f"\u2264 {tick_labels[0]}"
             plotter.subplot(row, col)
             mesh = pv.PolyData.from_regular_faces(verts, tris)
             # NaN (no patch) stays NaN; norm masks it.
@@ -649,18 +693,22 @@ def plot_group_3d(
                     float(norm(tick)): label for tick, label in zip(ticks, tick_labels)
                 },
             )
-            # Text at a fixed position and size (corner positions scale the font).
-            plotter.add_text(
-                f"{method}, {panel_labels[name]}",
-                position=(0.03, 0.9),
-                viewport=True,
-                font_size=12,
-                color="black",
-            )
+            # Column titles at a fixed position and size in the top panels (pyvista
+            # has no subplot titles; corner positions would scale the font).
+            if row == 0:
+                title = plotter.add_text(
+                    panel_labels[name],
+                    position=(0.5, 0.95),
+                    viewport=True,
+                    font_size=16,
+                    color="black",
+                )
+                title.prop.justification_horizontal = "center"
+                title.prop.justification_vertical = "top"
     # Color bars in their own columns (one for the errors, one for the differences).
     # Short titles because the color bar columns are narrow (metric in the window
     # title). They must differ: pyvista shares the color map of bars with one title.
-    for name, col, title in [("full", 2, bar_titles[0]), ("diff", 4, bar_titles[1])]:
+    for name, col, title in [("full", 3, bar_titles[0]), ("diff", 5, bar_titles[1])]:
         plotter.subplot(0, col)
         plotter.add_scalar_bar(
             title=title,
@@ -668,20 +716,22 @@ def plot_group_3d(
             n_labels=0,  # the ticks are annotations with the data values
             color="black",
             vertical=True,
-            position_x=0.35,
+            position_x=0.45,  # room for the "≤ −10" style tick labels
             position_y=0.2,
             height=0.6,
             width=0.25,
         )
     # Same view as cmb.visualization.plot_normal. Set on the first panel only:
     # link_views gives every panel its camera (all panels show the same surface).
-    plotter.subplot(0, 0)
+    plotter.subplot(0, panel_cols["full"])
     plotter.camera.position = (0, -1, 0)
     plotter.camera.up = (0, 0, 1)
     plotter.camera.focal_point = pv.PolyData(verts).center
     plotter.reset_camera()
-    plotter.camera.zoom(1.5)  # crop margins
-    plotter.link_views()  # rotate/zoom all panels together
+    plotter.camera.zoom(1.3)  # crop margins (more would cut the mesh sides)
+    # Rotate/zoom all panels together with the camera of the first mesh panel (the
+    # default would take the camera of the first, empty row-title panel).
+    plotter.link_views(plotter.renderers.loc_to_index((0, panel_cols["full"])))
     plotter.render()  # make the Qt render window up to date for the screenshot
     return plotter
 
