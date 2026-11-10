@@ -166,6 +166,10 @@ def get_localization_results_file(
 
 # All subjects listed in subjects.txt
 subjects_file = Path(__file__).parent / "subjects.txt"
+# Subject labels in plots: S1, S2, ... in the order of subjects.txt.
+subject_labels = {
+    s: f"S{i}" for i, s in enumerate(subjects_file.read_text().split(), start=1)
+}
 # Subjects left out of the group analysis (e.g. ["sub-s01y1"]).
 excluded_subjects: list[str] = []
 # Localization results of all subjects, methods and source spaces in one file.
