@@ -25,6 +25,7 @@ from config import (
     inverse_cerebellum_subsampling,
     inverse_src_file,
     overwrite,
+    set_plot_style,
     subject_labels,
     subjects_file,
 )
@@ -47,7 +48,6 @@ for extension in ("png", "pdf"):
 
 set_plot_style()
 pd.set_option("display.width", 110)  # characters per line before wrapping
-sns.set_theme(style="whitegrid")
 
 
 def save_fig(fig: Figure, name: str) -> None:
@@ -217,7 +217,9 @@ for patch_idx, label in enumerate(cerebellum_labels):
 vertex_log_unexplained = np.log10(vertex_unexplained)
 log_clim = (np.log10(unexplained_clim[0]), np.log10(unexplained_clim[1]))
 
-
+# %%
+# Font size (points) of the lobule labels on the flatmap (cmb draws them at 8).
+lobule_label_fontsize = 7
 def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None:
     """Draw per-vertex data of the sparse cerebellum on the flatmap in ax.
 
@@ -242,6 +244,10 @@ def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None
             rasterized=True,  # vector triangles would make the PDF large
         )
     cmb.visualization._draw_anatomical_annotations(ax)
+    # Smaller lobule labels; the bold "Left" and "Right" keep their size.
+    for text in ax.texts:
+        if text.get_fontweight() != "bold":
+            text.set_fontsize(lobule_label_fontsize)
     ax.set_aspect("equal")
     ax.axis("off")
 
@@ -310,15 +316,29 @@ x_min, x_max = flatmap_ax.get_xlim()
 y_min, y_max = flatmap_ax.get_ylim()
 plt.close(flatmap_fig)
 flatmap_aspect = (x_max - x_min) / (y_max - y_min)
-# The 3D views are stacked on the right, each half the height of the flatmap; the
-# right column is as wide as the wider of them.
+# The 3D views are stacked on the right, each view_scale × half the height of the
+# flatmap (less than 1 leaves more of the width to the flatmap); the right column is
+# as wide as the wider of them. Empty rows above and below take the rest of the
+# height, so the views stay together, centered vertically.
+view_scale = 0.75
 view_aspect = max(image.shape[1] / image.shape[0] for image in screenshots)
-height = 6  # inches
+view_width_ratio = view_scale * view_aspect / 2
+# The figure is as wide as the thesis text. Its height lets the panels fill the width
+# left of the color bar and its labels (about colorbar_width inches).
+colorbar_width = 1.0  # inches
+height = (TEXTWIDTH_IN - colorbar_width) / (flatmap_aspect + view_width_ratio)
 fig, axes = plt.subplot_mosaic(
-    [["flatmap", "folded"], ["flatmap", "inflated"]],
-    figsize=(height * (flatmap_aspect + view_aspect / 2) + 1, height),
+    [
+        ["flatmap", "."],
+        ["flatmap", "folded"],
+        ["flatmap", "inflated"],
+        ["flatmap", "."],
+    ],
+    figsize=(TEXTWIDTH_IN, height),
     layout="constrained",
-    width_ratios=[flatmap_aspect, view_aspect / 2],
+    dpi=300,
+    width_ratios=[flatmap_aspect, view_width_ratio],
+    height_ratios=[1 - view_scale, view_scale, view_scale, 1 - view_scale],
 )
 fig.get_layout_engine().set(w_pad=0.01, h_pad=0.01, wspace=0.01, hspace=0.01)  # pyright: ignore[reportCallIssue, reportOptionalMemberAccess]
 draw_flatmap(axes["flatmap"], vertex_log_unexplained, unexplained_cmap, log_norm)
@@ -334,13 +354,13 @@ colorbar = fig.colorbar(
 )
 # Reference levels as lines across the color bar, labeled on its left side.
 for unexplained in reference_unexplained:
-    colorbar.ax.axhline(unexplained, color="black", linestyle="--", linewidth=1)
+    colorbar.ax.axhline(unexplained, color="black", linestyle="--", linewidth=0.8)
 reference_axis = colorbar.ax.secondary_yaxis("left")
 reference_axis.set_yticks(
     reference_unexplained,
     [f"GOF {1 - unexplained:.2f}" for unexplained in reference_unexplained],
 )
-reference_axis.tick_params(length=3, labelsize=9)
+reference_axis.tick_params(length=3, labelsize="small")
 reference_axis.yaxis.set_minor_locator(NullLocator())
 save_fig(fig, "unexplained_variance_patch_median_surface")
 plt.show()
