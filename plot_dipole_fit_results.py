@@ -1,4 +1,5 @@
 # %% Imports
+import os
 import pickle
 
 import cmb
@@ -7,6 +8,8 @@ import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
+import pyvista as pv
+import pyvistaqt as pvqt
 import seaborn as sns
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
@@ -29,6 +32,9 @@ from config import (
     subject_labels,
     subjects_file,
 )
+
+# VTK renders through X11, so Qt must use xcb on Wayland too.
+os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
 # %% Settings
 # Fits are shown as the unexplained variance (1 − GOF, as a fraction): the GOF of most
@@ -220,6 +226,8 @@ log_clim = (np.log10(unexplained_clim[0]), np.log10(unexplained_clim[1]))
 # %%
 # Font size (points) of the lobule labels on the flatmap (cmb draws them at 8).
 lobule_label_fontsize = 7
+
+
 def draw_flatmap(ax: Axes, data: np.ndarray, cmap: str, norm: Normalize) -> None:
     """Draw per-vertex data of the sparse cerebellum on the flatmap in ax.
 
@@ -364,5 +372,69 @@ reference_axis.tick_params(length=3, labelsize="small")
 reference_axis.yaxis.set_minor_locator(NullLocator())
 save_fig(fig, "unexplained_variance_patch_median_surface")
 plt.show()
+
+# %% Interactive version of 3D plots above.
+inflated_to_folded = np.array([[-1, 0, 0], [0, 0, 1], [0, 1, 0]])
+folded_verts = cb_src["rr"] - cb_src["rr"].mean(axis=0)
+inflated_verts = cerebellum_geo["verts_inflated_fs"][
+    cerebellum_geo["dw_data"][inverse_cerebellum_subsampling]
+]
+inflated_verts = (inflated_verts - inflated_verts.mean(axis=0)) @ inflated_to_folded.T
+inflated_verts *= np.ptp(folded_verts[:, 0]) / np.ptp(inflated_verts[:, 0])
+meshes = {
+    "folded": (folded_verts, cb_src["tris"]),
+    "inflated": (
+        inflated_verts,
+        cerebellum_geo["dw_data"][f"{inverse_cerebellum_subsampling}_tris"],
+    ),
+}
+# The meshes show log10 of the data, so the color bar ticks at the powers of ten are
+# labeled with the data values (1e−5 ... 1, proper minus sign). The VTK font has no
+# superscript digits, so 10⁻⁵ style labels would miss characters.
+tick_annotations = {
+    float(tick): (f"1e{tick}" if tick < -3 else f"{10.0**tick:g}").replace(
+        "-", "\u2212"
+    )
+    for tick in range(round(log_clim[0]), round(log_clim[1]) + 1)
+}
+interactive_plotter = pvqt.BackgroundPlotter(
+    shape=(1, 2),
+    window_size=(1600, 700),
+    border=False,
+    title=f"{unexplained_label}, median over {len(subjects)} subjects",
+)
+interactive_plotter.set_background("white")
+for col, (name, (verts, tris)) in enumerate(meshes.items()):
+    interactive_plotter.subplot(0, col)
+    mesh = pv.PolyData.from_regular_faces(verts, tris)
+    mesh.point_data["log_unexplained"] = vertex_log_unexplained
+    interactive_plotter.add_mesh(
+        mesh,
+        scalars="log_unexplained",
+        cmap=unexplained_cmap,
+        clim=log_clim,
+        show_scalar_bar=False,
+        annotations=tick_annotations,
+    )
+    interactive_plotter.add_text(name, font_size=14, color="black")
+# One color bar, in the right view.
+interactive_plotter.add_scalar_bar(
+    title=unexplained_label,
+    n_labels=0,  # the ticks are the annotations
+    color="black",
+    vertical=True,
+    position_x=0.85,
+    position_y=0.2,
+    height=0.6,
+    width=0.08,
+)
+# Posterior view, as in the static figure. Set on the first view only: link_views
+# gives every view its camera.
+interactive_plotter.subplot(0, 0)
+interactive_plotter.camera.focal_point = (0, 0, 0)
+interactive_plotter.camera.position = (0, -1, 0)
+interactive_plotter.camera.up = (0, 0, 1)
+interactive_plotter.reset_camera()
+interactive_plotter.link_views()
 
 # %%
