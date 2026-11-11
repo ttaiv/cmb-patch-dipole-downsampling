@@ -17,6 +17,7 @@ from matplotlib.ticker import LogLocator, NullLocator
 import dipole
 import helpers
 from config import (
+    TEXTWIDTH_IN,
     cmb_dir,
     dipole_fit_df_file,
     dipole_fit_plots_dir,
@@ -27,9 +28,6 @@ from config import (
     subject_labels,
     subjects_file,
 )
-
-# VTK renders through X11, so Qt must use xcb on Wayland too.
-# os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
 # %% Settings
 # Fits are shown as the unexplained variance (1 − GOF, as a fraction): the GOF of most
@@ -46,6 +44,8 @@ reference_unexplained = (0.01, 0.05)
 # PNGs and PDFs go to their own subdirectories.
 for extension in ("png", "pdf"):
     (dipole_fit_plots_dir / extension).mkdir(parents=True, exist_ok=True)
+
+set_plot_style()
 pd.set_option("display.width", 110)  # characters per line before wrapping
 sns.set_theme(style="whitegrid")
 
@@ -145,15 +145,19 @@ print("Patches with the highest median over subjects:")
 print(patch_unexplained.sort_values("median", ascending=False).head(10))
 
 # %% Plot: unexplained variance distribution per subject
-fig, ax = plt.subplots(figsize=(10, 5))
+# see what
+# %%
+fig, ax = plt.subplots(
+    figsize=(TEXTWIDTH_IN, TEXTWIDTH_IN / 2), layout="constrained", dpi=300
+)
 sns.stripplot(
     data=fit_df,
     x="subject",
     y="unexplained",
     order=subjects,
     color="0.5",
-    size=1.5,
-    alpha=0.4,
+    size=1.3,
+    alpha=0.8,
     jitter=0.3,
     ax=ax,
 )
@@ -165,7 +169,6 @@ sns.boxplot(
     color="0.2",  # dark grey
     fill=False,
     width=0.6,
-    linewidth=1.5,
     showfliers=False,  # every patch is already shown as a point
     log_scale=True,
     ax=ax,
@@ -177,7 +180,7 @@ for unexplained in reference_unexplained:
         unexplained,
         f" GOF {1 - unexplained:.2f}",
         va="center",
-        fontsize=9,
+        fontsize="small",
     )
 ax.set_xlabel("")
 ax.set_xticks(
@@ -189,8 +192,8 @@ ax.set_ylabel(unexplained_label)
 ax.yaxis.set_minor_locator(LogLocator(subs=range(2, 10)))
 ax.tick_params(axis="y", which="both", left=True)
 ax.grid(axis="y", which="minor", color="0.92", linewidth=0.5)
+sns.despine(ax=ax)  # no top and right frame lines
 # ax.set_title(f"Patch-dipole fits ({fit_df['patch_idx'].nunique()} patches)")
-fig.tight_layout()
 save_fig(fig, "unexplained_variance_by_subject")
 plt.show()
 

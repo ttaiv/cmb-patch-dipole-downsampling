@@ -182,5 +182,25 @@ group_plots_dir = Path(__file__).parent / "plots" / "poisson_group"
 # seed) or "patch" (distance from the nearest patch vertex).
 error_metric = "seed"
 
+TEXTWIDTH_CM = 14.2  # \the\textwidth = 404.02913pt
+TEXTWIDTH_IN = 5.59
 
-overwrite = False
+
+def set_plot_style():
+    """Match thesis figures to the LaTeX document (Times-style font, 12pt body)."""
+    import seaborn as sns
+
+    sns.set_theme(
+        style="whitegrid",
+        context="paper",
+        font_scale=1.15,
+        rc={
+            "font.family": "serif",
+            "font.serif": ["TeX Gyre Termes", "STIXGeneral"],
+            "mathtext.fontset": "stix",
+            "pdf.fonttype": 42,
+        },
+    )
+
+
+overwrite = True
