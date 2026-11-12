@@ -15,16 +15,26 @@ evoked = mne.read_evokeds(simulated_evoked_file, condition=patch_idx)
 assert isinstance(evoked, mne.Evoked)
 
 # %%
-fig, ax = plt.subplots(2, 1, figsize=(TEXTWIDTH_IN, TEXTWIDTH_IN / 1.618), layout="constrained", dpi=300
+fig, ax = plt.subplots(
+    2,
+    3,
+    figsize=(TEXTWIDTH_IN, TEXTWIDTH_IN / 1.618),
+    layout="constrained",
+    dpi=300,
 )
+ax = ax.flatten()
 
-evoked.plot(
-    axes=ax,
-    time_unit="ms"
-)
+_ = evoked.plot(axes=[ax[0], ax[3]], time_unit="ms", show=False)
 
-# %%
 _ = evoked.plot_topomap(
-    times=0.25,
+    times=peak_time,
     ch_type="grad",
+    time_unit="ms",
+    axes=ax[1:3]
+)
+_ = evoked.plot_topomap(
+    times=peak_time,
+    ch_type="mag",
+    time_unit="ms",
+    axes=ax[4:6]
 )
