@@ -39,11 +39,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 patch_idx = 443
 
 src_types = ("full", "dipole")
-src_type_labels = {"full": "Full", "dipole": "Patch-dipole"}
 cmap = "Reds"
-# Patch-dipole panels: points at the dipoles on a grey surface.
-dipole_point_size = 8  # pixels in the 1200 x 1200 render
-dipole_surface_color = "#bfbfbf"  # light grey
 
 for extension in ("png", "pdf"):
     (pipeline_figure_plots_dir / extension).mkdir(parents=True, exist_ok=True)
@@ -222,6 +218,14 @@ save_fig(fig, f"pipeline_simulated_{subject}_patch{patch_idx}")
 plt.show()
 
 # %% Figure: source estimates, methods as rows and source spaces as columns
+src_type_labels = {"full": "Full", "dipole": "Patch-dipole"}
+# Patch-dipole panels: points at the dipoles on a grey surface.
+dipole_point_size = 11  # pixels in the 1200 x 1200 render
+dipole_surface_color = "#bfbfbf"  # light grey
+# Space for the color bar (with its ticks and label) and the column titles, inches.
+colorbar_width = 1
+title_height = 0.25
+
 # Full and patch-dipole share the color limits within each method.
 clims = {
     method: (
@@ -256,8 +260,6 @@ images = dict(
 
 # Size the figure to the images so that no space is wasted: the image columns fill
 # the width left of the color bars, and the rows are as high as the images then are.
-colorbar_width = 1  # inches, color bar with its ticks and label
-title_height = 0.25  # inches
 image_aspect = images[keys[0]].shape[1] / images[keys[0]].shape[0]
 image_width = (TEXTWIDTH_IN - colorbar_width) / len(src_types)
 fig, axes = plt.subplots(
