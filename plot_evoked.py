@@ -1,14 +1,37 @@
 # %% Imports
 import matplotlib.pyplot as plt
 import mne
+from matplotlib.figure import Figure
 
-from config import TEXTWIDTH_IN, peak_time, set_plot_style, simulated_evoked_file
+from config import (
+    overwrite,
+    peak_time,
+    pipeline_figure_plots_dir,
+    set_plot_style,
+    simulated_evoked_file,
+    subject,
+)
 
 # %% Settings
 # Simulated (Poisson) patch whose evoked response is plotted.
-patch_idx = 714
+patch_idx = 443
+
+for extension in ("png", "pdf", "svg"):
+    (pipeline_figure_plots_dir / extension).mkdir(parents=True, exist_ok=True)
 
 set_plot_style()
+
+
+def save_fig(fig: Figure, name: str) -> None:
+    """Save a figure as PNG, PDF and SVG, without overwriting existing files."""
+    for extension in ("png", "pdf", "svg"):
+        fname = pipeline_figure_plots_dir / extension / f"{name}.{extension}"
+        if fname.exists() and not overwrite:
+            print(f"Not overwriting existing {fname}")
+            continue
+        fig.savefig(fname, dpi=300, bbox_inches="tight", pad_inches=0.01)
+        print(f"Saved {fname}")
+
 
 # %% Plot the simulated evoked response (with noise) of the patch
 evoked = mne.read_evokeds(simulated_evoked_file, condition=patch_idx)
@@ -18,7 +41,10 @@ assert isinstance(evoked, mne.Evoked)
 fig, ax = plt.subplots(
     2,
     2,
-    figsize=(TEXTWIDTH_IN, TEXTWIDTH_IN / 1.618),
+    # Final size in the combined pipeline figure (top row, the rest of the text
+    # width right of the simulated source; see plot_pipeline_figure.py), so that it
+    # is placed unscaled and its fonts match the other panels.
+    figsize=(4.1, 2.4),
     width_ratios=[1.9, 1],
     layout="constrained",
     dpi=300,
@@ -30,6 +56,9 @@ _ = evoked.plot(axes=ax[:, 0], time_unit="ms", show=False)
 for text in ax[0, 0].texts:
     if "ave" in text.get_text():
         text.remove()
+# Short titles: MNE's "(204 channels)" doesn't fit next to the topomaps.
+ax[0, 0].set_title("Gradiometers")
+ax[1, 0].set_title("Magnetometers")
 
 # Topomaps without MNE's color bar axes; matplotlib takes a thin color bar from
 # the topomap axes instead.
@@ -44,4 +73,9 @@ for row, ch_type in enumerate(("grad", "mag")):
         show=False,
     )
     fig.colorbar(ax[row, 1].images[0], ax=ax[row, 1], shrink=0.8, label=units[ch_type])
+# The peak time once, above the upper topomap.
+ax[1, 1].set_title("")
+save_fig(fig, f"pipeline_evoked_{subject}_patch{patch_idx}")
 plt.show()
+
+# %%

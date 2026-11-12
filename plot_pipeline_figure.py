@@ -11,6 +11,7 @@ import pyvista as pv
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 
 from config import (
     TEXTWIDTH_IN,
@@ -41,15 +42,15 @@ patch_idx = 443
 src_types = ("full", "dipole")
 cmap = "Reds"
 
-for extension in ("png", "pdf"):
+for extension in ("png", "pdf", "svg"):
     (pipeline_figure_plots_dir / extension).mkdir(parents=True, exist_ok=True)
 
 set_plot_style()
 
 
 def save_fig(fig: Figure, name: str) -> None:
-    """Save a figure as PNG and PDF, without overwriting existing files."""
-    for extension in ("png", "pdf"):
+    """Save a figure as PNG, PDF and SVG, without overwriting existing files."""
+    for extension in ("png", "pdf", "svg"):
         fname = pipeline_figure_plots_dir / extension / f"{name}.{extension}"
         if fname.exists() and not overwrite:
             print(f"Not overwriting existing {fname}")
@@ -202,9 +203,11 @@ gt_clim = (0.0, float(gt_surface.max()))
 (gt_image,) = crop_white(
     [render_inflated(gt_surface, simulation_cerebellum_subsampling, gt_clim)]
 )
-fig, ax = plt.subplots(
-    figsize=(TEXTWIDTH_IN / 2, TEXTWIDTH_IN / 2), layout="constrained", dpi=300
-)
+# Final size in the combined pipeline figure, so that it is placed unscaled and its
+# fonts match the other panels. Top row of the text width (5.59 in): simulated source
+# 1.45 in and evoked responses in the rest (plot_evoked.py). The arrow between them
+# goes above the simulated source, so there is no gap for it.
+fig, ax = plt.subplots(figsize=(1.45, 1.3), layout="constrained", dpi=300)
 ax.imshow(gt_image)
 ax.axis("off")
 fig.colorbar(
@@ -276,13 +279,15 @@ for row, method in enumerate(methods):
         axes[row, col].axis("off")
         if row == 0:
             axes[row, col].set_title(src_type_labels[src_type])
-    fig.colorbar(
+    colorbar = fig.colorbar(
         ScalarMappable(norm=Normalize(*clims[method]), cmap=cmap),
         ax=axes[row, :],
         label=method,
         shrink=1,
         pad=0.01,
     )
+    # A few round ticks (steps of 1, 2 or 5 times a power of ten), e.g. 0, 5, 10, 15.
+    colorbar.locator = MaxNLocator(nbins=4, steps=[1, 2, 5, 10])
 save_fig(fig, f"pipeline_estimates_{subject}_patch{patch_idx}")
 plt.show()
 
