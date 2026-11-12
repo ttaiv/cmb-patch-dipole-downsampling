@@ -91,7 +91,7 @@ patch_sources = src_simulation["vertno"][
     np.isin(src_simulation["vertno"], label.vertices)
 ]
 gt_surface = np.zeros(src_simulation["np"])
-gt_surface[patch_sources] = np.abs(label_data).max(axis=1) * 1e9  # nAm
+gt_surface[patch_sources] = label_data.max(axis=1) * 1e9  # nAm
 
 # %% Source estimates on the sparse mesh
 # Each patch-dipole value fills the CMB patch that contains the dipole's vertex
@@ -191,7 +191,7 @@ gt_clim = (0.0, float(gt_surface.max()))
     [render_inflated(gt_surface, simulation_cerebellum_subsampling, gt_clim)]
 )
 fig, ax = plt.subplots(
-    figsize=(TEXTWIDTH_IN / 2, TEXTWIDTH_IN / 2), layout="constrained"
+    figsize=(TEXTWIDTH_IN / 2, TEXTWIDTH_IN / 2), layout="constrained", dpi=300
 )
 ax.imshow(gt_image)
 ax.axis("off")
@@ -242,6 +242,7 @@ fig, axes = plt.subplots(
     len(src_types),
     figsize=(TEXTWIDTH_IN, len(methods) * image_width / image_aspect + title_height),
     layout="constrained",
+    dpi=300,
 )
 fig.get_layout_engine().set(w_pad=0, h_pad=0, wspace=0, hspace=0)  # pyright: ignore[reportCallIssue, reportOptionalMemberAccess]
 for row, method in enumerate(methods):
