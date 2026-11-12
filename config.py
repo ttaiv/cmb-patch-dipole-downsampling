@@ -178,6 +178,8 @@ merged_localization_results_file = (
 )
 # Figures of the group analysis.
 group_plots_dir = Path(__file__).parent / "plots" / "poisson_group"
+# Figure illustrating the pipeline for one simulated patch of one subject.
+pipeline_figure_plots_dir = Path(__file__).parent / "plots" / "pipeline_figure"
 # Localization error used in the group analysis: "seed" (distance from the patch
 # seed) or "patch" (distance from the nearest patch vertex).
 error_metric = "seed"
