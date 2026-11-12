@@ -12,7 +12,6 @@ from matplotlib.cm import ScalarMappable
 from matplotlib.colors import Normalize
 from matplotlib.figure import Figure
 
-import helpers
 from config import (
     TEXTWIDTH_IN,
     cmb_dir,
@@ -37,11 +36,14 @@ os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 # %% Settings
 # Simulated (Poisson) patch to show: index into simulation_patches_file of the config
 # subject (config.subject, overridable with the SUBJECT environment variable).
-patch_idx = 714
+patch_idx = 443
 
 src_types = ("full", "dipole")
 src_type_labels = {"full": "Full", "dipole": "Patch-dipole"}
 cmap = "Reds"
+# Patch-dipole panels: points at the dipoles on a grey surface.
+dipole_point_size = 8  # pixels in the 1200 x 1200 render
+dipole_surface_color = "#bfbfbf"  # light grey
 
 for extension in ("png", "pdf"):
     (pipeline_figure_plots_dir / extension).mkdir(parents=True, exist_ok=True)
@@ -64,17 +66,9 @@ def save_fig(fig: Figure, name: str) -> None:
 with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cerebellum_geo = pickle.load(f)
 
-# %%
-patch_idx = 443
 
 # Simulated patch, its vertices index the simulation (dense) cerebellar mesh.
 label: mne.Label = joblib.load(simulation_patches_file)[patch_idx]
-# CMB patches of the sparse mesh, which define the patch-dipole sources.
-cmb_labels = helpers.get_subsampled_cerebellum_labels(
-    cerebellum_geo,
-    subsampling=inverse_cerebellum_subsampling,
-    set_hemi_cerebellum=False,
-)
 # Source spaces as in the forward solutions (after mindist), so that vertno matches
 # the rows of the simulated data and the estimates.
 src_simulation = mne.read_source_spaces(forward_3_layer_file, verbose="error")[1]
@@ -93,15 +87,16 @@ patch_sources = src_simulation["vertno"][
 gt_surface = np.zeros(src_simulation["np"])
 gt_surface[patch_sources] = label_data.max(axis=1) * 1e9  # nAm
 
-# %% Source estimates on the sparse mesh
-# Each patch-dipole value fills the CMB patch that contains the dipole's vertex
-# (position-restricted fit). Patches whose dipole mindist dropped stay NaN.
+# %% Source estimates
+# Full: values on the sparse mesh. Patch-dipole: one value per dipole, drawn as a
+# point at the dipole's vertex to show how sparse the source space is.
 n_sparse = src_estimate["full"][1]["np"]
-vertex_to_cmb_patch = np.full(n_sparse, -1)
-for cmb_patch_idx, cmb_label in enumerate(cmb_labels):
-    vertex_to_cmb_patch[cmb_label.vertices] = cmb_patch_idx
+# Dipole positions on the inflated sparse mesh.
+dipole_positions = cerebellum_geo["verts_inflated_fs"][
+    cerebellum_geo["dw_data"][inverse_cerebellum_subsampling]
+][src_estimate["dipole"][1]["vertno"]]
 
-estimate_surfaces = {}
+estimate_values = {}
 for method in methods:
     for src_type in src_types:
         src = src_estimate[src_type]
@@ -120,10 +115,8 @@ for method in methods:
                 inverse_cerebellum_subsampling,
             )
         else:
-            surface = np.full(n_sparse, np.nan)
-            for vertex, value in zip(src[1]["vertno"], cerebellum_data):
-                surface[cmb_labels[vertex_to_cmb_patch[vertex]].vertices] = value
-        estimate_surfaces[method, src_type] = surface
+            surface = cerebellum_data  # one value per dipole, in vertno order
+        estimate_values[method, src_type] = surface
 
 # %% Render the inflated cerebellum off-screen
 # Outline of the simulated patch. The dense and sparse inflated meshes are in the
@@ -147,9 +140,16 @@ patch_outline = (
 
 
 def render_inflated(
-    surface: np.ndarray, subsampling: str, clim: tuple[float, float]
+    surface: np.ndarray,
+    subsampling: str,
+    clim: tuple[float, float],
+    point_values: np.ndarray | None = None,
 ) -> np.ndarray:
-    """Posterior view of the inflated cerebellum with the patch outline."""
+    """Posterior view of the inflated cerebellum with the patch outline.
+
+    With point_values, the surface is grey and the values are drawn as points at the
+    dipole positions instead.
+    """
     plotter = cmb.visualization.plot_inflated(
         cerebellum_geo,
         surface,
@@ -159,6 +159,22 @@ def render_inflated(
         show=False,
         offscreen=True,
     )
+    if point_values is not None:
+        surface_actor = plotter.actors["cerebellum_mesh"]
+        surface_actor.mapper.scalar_visibility = False  # pyright: ignore[reportAttributeAccessIssue]
+        surface_actor.prop.color = dipole_surface_color  # pyright: ignore[reportAttributeAccessIssue]
+        # Slightly towards the camera (-z) so that the points are not half hidden in
+        # the surface.
+        offset = np.array([0, 0, -0.005 * np.ptp(dipole_positions, axis=0).max()])
+        plotter.add_points(
+            dipole_positions + offset,
+            scalars=point_values,
+            cmap=cmap,
+            clim=clim,
+            point_size=dipole_point_size,
+            render_points_as_spheres=True,
+            show_scalar_bar=False,
+        )
     plotter.add_mesh(
         patch_outline, color="black", line_width=3, render_lines_as_tubes=True
     )
@@ -210,7 +226,7 @@ plt.show()
 clims = {
     method: (
         0.0,
-        float(max(np.nanmax(estimate_surfaces[method, t]) for t in src_types)),
+        float(max(np.nanmax(estimate_values[method, t]) for t in src_types)),
     )
     for method in methods
 }
@@ -221,9 +237,16 @@ images = dict(
         crop_white(
             [
                 render_inflated(
-                    estimate_surfaces[key],
+                    estimate_values[key],
                     inverse_cerebellum_subsampling,
                     clims[key[0]],
+                )
+                if key[1] == "full"
+                else render_inflated(
+                    np.zeros(n_sparse),
+                    inverse_cerebellum_subsampling,
+                    clims[key[0]],
+                    point_values=estimate_values[key],
                 )
                 for key in keys
             ]
