@@ -23,8 +23,10 @@ from config import (
     inverse_cerebellum_subsampling,
     methods,
     overwrite,
+    peak_time,
     pipeline_figure_plots_dir,
     set_plot_style,
+    simulated_evoked_file,
     simulated_stc_dir,
     simulation_cerebellum_subsampling,
     simulation_patches_file,
@@ -213,11 +215,31 @@ ax.axis("off")
 fig.colorbar(
     ScalarMappable(norm=Normalize(*gt_clim), cmap=cmap),
     ax=ax,
-    label="Dipole moment (nAm)",
-    location="bottom",
+    label="nAm",
+    location="left",
     shrink=0.8,
 )
 save_fig(fig, f"pipeline_simulated_{subject}_patch{patch_idx}")
+plt.show()
+
+# %% Figure: simulated waveform
+# Shape of the source time course (the same Gaussian for every patch source, scaled
+# by the vertex area), placed below the simulated patch in the combined figure.
+sfreq = mne.io.read_info(simulated_evoked_file)["sfreq"]
+times_ms = np.arange(label_data.shape[1]) / sfreq * 1e3
+waveform = label_data[0] / label_data[0].max()
+
+fig, ax = plt.subplots(figsize=(0.725, 0.5), layout="constrained", dpi=300)
+ax.plot(times_ms, waveform, color="C3")
+# The instant shown in the source maps and the topomap.
+ax.axvline(peak_time * 1e3, color="grey", linestyle="--", linewidth=0.8)
+ax.set_xticks([0, 250, 500])
+ax.set_yticks([])
+ax.set_xlabel("Time (ms)")
+ax.grid(False)
+for side in ("top", "right", "left"):
+    ax.spines[side].set_visible(False)
+save_fig(fig, f"pipeline_waveform_{subject}_patch{patch_idx}")
 plt.show()
 
 # %% Figure: source estimates, methods as rows and source spaces as columns

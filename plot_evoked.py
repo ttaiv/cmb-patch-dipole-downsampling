@@ -45,7 +45,9 @@ fig, ax = plt.subplots(
     # width right of the simulated source; see plot_pipeline_figure.py), so that it
     # is placed unscaled and its fonts match the other panels.
     figsize=(4.1, 2.4),
-    width_ratios=[1.9, 1],
+    # Topomap column only as wide as the topomaps (limited by the row height) and
+    # their color bars, so the butterflies take the rest.
+    width_ratios=[3.2, 1],
     layout="constrained",
     dpi=300,
 )
@@ -73,7 +75,8 @@ for row, ch_type in enumerate(("grad", "mag")):
         show=False,
     )
     fig.colorbar(ax[row, 1].images[0], ax=ax[row, 1], shrink=0.8, label=units[ch_type])
-# The peak time once, above the upper topomap.
+# The peak time once, above the upper topomap (t in math italic, as a variable).
+ax[0, 1].set_title(f"$t$ = {peak_time * 1e3:.0f} ms")
 ax[1, 1].set_title("")
 save_fig(fig, f"pipeline_evoked_{subject}_patch{patch_idx}")
 plt.show()
