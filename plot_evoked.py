@@ -61,6 +61,15 @@ for text in ax[0, 0].texts:
 # Short titles: MNE's "(204 channels)" doesn't fit next to the topomaps.
 ax[0, 0].set_title("Gradiometers")
 ax[1, 0].set_title("Magnetometers")
+# Mark the peak time shown in the topomaps, with ticks that include it. The data
+# end at 499 ms, so extend the axis by 1 ms to show the 500 ms tick.
+for butterfly_ax in ax[:, 0]:
+    # Above the traces (zorder), which would otherwise hide it.
+    butterfly_ax.axvline(
+        peak_time * 1e3, color="black", linestyle="--", linewidth=0.8, zorder=10
+    )
+    butterfly_ax.set_xticks([0, 125, 250, 375, 500])
+    butterfly_ax.set_xlim(0, 500)
 
 # Topomaps without MNE's color bar axes; matplotlib takes a thin color bar from
 # the topomap axes instead.

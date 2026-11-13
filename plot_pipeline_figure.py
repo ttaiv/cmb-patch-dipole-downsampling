@@ -232,7 +232,8 @@ waveform = label_data[0] / label_data[0].max()
 fig, ax = plt.subplots(figsize=(0.725, 0.5), layout="constrained", dpi=300)
 ax.plot(times_ms, waveform, color="C3")
 # The instant shown in the source maps and the topomap.
-ax.axvline(peak_time * 1e3, color="grey", linestyle="--", linewidth=0.8)
+# Same as the peak-time line in the butterfly plots (plot_evoked.py).
+ax.axvline(peak_time * 1e3, color="black", linestyle="--", linewidth=0.8, zorder=10)
 ax.set_xticks([0, 250, 500])
 ax.set_yticks([])
 ax.set_xlabel("Time (ms)")
