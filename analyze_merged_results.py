@@ -417,42 +417,57 @@ for ax, method in zip(axes[0], methods):
         alpha=0.3,
         ax=ax,
     )
-    # Median of each source space as a dashed line in its color, added to the
-    # seaborn hue legend.
+    # The source space colors are the same in both panels: one figure legend above
+    # them (from the seaborn hue legend) instead of one per panel.
     hue_legend = ax.get_legend()
-    handles = list(hue_legend.legend_handles)
-    labels = [text.get_text() for text in hue_legend.get_texts()]
+    hue_handles = list(hue_legend.legend_handles)
+    hue_labels = [text.get_text() for text in hue_legend.get_texts()]
+    # Median of each source space as a dashed line in its color.
+    handles = []
+    labels = []
     for src_type in src_types:
         dist = method_df.loc[method_df["src_type"] == src_type, "error_mm"]
         src_label = src_type_labels[src_type]
         handles.append(ax.axvline(dist.median(), color=pal[src_label], linestyle="--"))
-        labels.append(f"{src_label} median {dist.median():.1f} mm")
-    ax.legend(handles, labels)
+        labels.append(f"median {dist.median():.1f} mm")
+    ax.legend(handles, labels, loc="upper left", fontsize="small")
     ax.set_title(method)
     ax.set_xlabel(metric_label)
+fig.legend(hue_handles, hue_labels, loc="outside upper center", ncols=len(hue_labels))
 for ax, method in zip(axes[1], methods):
     diff = paired_df.loc[paired_df["method"] == method, "diff_mm"]
     sns.histplot(x=diff, bins=diff_bin_edges, element="step", color="0.5", ax=ax)
     ax.set_xscale("symlog", linthresh=diff_linthresh)
     ax.xaxis.set_major_formatter("{x:g}")  # -10, -1, 0, ... instead of -10^1, -10^0
-    ax.axvline(0, color="black", linewidth=1)
+    ax.axvline(0, color="black", linewidth=1, label="zero")
     ax.axvline(
         diff.median(),
         color="black",
         linestyle="--",
         label=f"median {diff.median():.1f} mm",
     )
-    # The method is in the title of the error histogram above.
-    ax.set_title(
-        "\n".join(
-            [
-                diff_name,
-                f"patch-dipole closer in {100 * (diff < 0).mean():.0f}% of patches",
-            ]
-        )
+    # Share of patches as a text-only legend entry (no title: the method is in the
+    # title of the error histogram above).
+    """
+    ax.plot(
+        [],
+        [],
+        " ",
+        label=f"patch-dipole closer\nin {100 * (diff < 0).mean():.0f}% of patches",
     )
-    ax.set_xlabel("Difference (mm)")
-    ax.legend()
+    """
+    ax.set_xlabel(diff_label)
+    # The legends are next to each other at the gap between the panels: the left one
+    # in the upper right corner, the right one shifted left, partly out of the plot
+    # box, so that it covers less of the histogram. They are left out of the
+    # constrained layout, which would otherwise widen the gap to fit them.
+    if ax is axes[1, -1]:
+        legend = ax.legend(
+            fontsize="small", loc="upper left", bbox_to_anchor=(-0.12, 1)
+        )
+    else:
+        legend = ax.legend(fontsize="small", loc="upper right", bbox_to_anchor=(1, 1))
+    legend.set_in_layout(False)
 save_fig(fig, "error_distribution")
 plt.show()
 
