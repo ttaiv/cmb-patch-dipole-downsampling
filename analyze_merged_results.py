@@ -11,6 +11,7 @@ import pandas as pd
 from scipy.stats import wilcoxon
 
 from config import (
+    TEXTWIDTH_IN,
     cmb_dir,
     error_metric,
     excluded_subjects,
@@ -18,6 +19,7 @@ from config import (
     merged_localization_results_file,
     methods,
     overwrite,
+    set_plot_style,
     simulation_cerebellum_subsampling,
     simulation_src_file,
     subject_labels,
@@ -42,6 +44,7 @@ from pyvista import BasePlotter
 
 # VTK renders through X11, so Qt must use xcb on Wayland too.
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+set_plot_style()
 
 # %% Settings shared by all plots
 # Error metrics: key -> (result column, description). config.error_metric picks one.
@@ -75,7 +78,6 @@ make_3d_plots = True
 for extension in ("png", "pdf"):
     (group_plots_dir / extension).mkdir(parents=True, exist_ok=True)
 pd.set_option("display.width", 110)  # characters per line before wrapping
-sns.set_theme(style="whitegrid")
 
 
 def save_fig(fig: Figure, name: str, metric_suffix: bool = True) -> None:
@@ -91,7 +93,7 @@ def save_fig(fig: Figure, name: str, metric_suffix: bool = True) -> None:
         if fname.exists() and not overwrite:
             print(f"Not overwriting existing {fname}")
             continue
-        fig.savefig(fname, dpi=300, bbox_inches="tight")
+        fig.savefig(fname, dpi=300)
         print(f"Saved {fname}")
 
 
@@ -276,8 +278,16 @@ plot_paired_subject_values(
 )
 
 # %% Plot: error distribution per subject (split violins)
+panel_ratio = 0.4
 fig, axes = plt.subplots(
-    len(methods), 1, figsize=(9, 3.5 * len(methods)), sharex=True, squeeze=False
+    len(methods),
+    1,
+    figsize=(TEXTWIDTH_IN, TEXTWIDTH_IN * panel_ratio * len(methods)),
+    sharex=True,
+    sharey=True,
+    squeeze=False,
+    dpi=300,
+    layout="constrained",
 )
 for ax, method in zip(axes[:, 0], methods):
     # Violins instead of boxes: they show the second mode of the sLORETA errors
@@ -302,12 +312,11 @@ for ax, method in zip(axes[:, 0], methods):
     ax.set_ylabel(metric_label)
     # One legend, outside the top panel (inside it covers the last subject).
     if ax is axes[0, 0]:
-        ax.legend(title=None, loc="upper left", bbox_to_anchor=(1.01, 1))
+        ax.legend(title=None)
     else:
         ax.get_legend().remove()
 axes[-1, 0].set_xticks(np.arange(len(subjects)), subject_tick_labels)
-axes[-1, 0].tick_params(axis="x", rotation=45)
-fig.tight_layout()
+axes[-1, 0].tick_params(axis="x")
 save_fig(fig, "subject_distributions")
 plt.show()
 
@@ -385,7 +394,13 @@ diff_bin_edges = np.concatenate(
 
 # Top row: errors of both source spaces, bottom row: their paired differences.
 fig, axes = plt.subplots(
-    2, len(methods), figsize=(6.5 * len(methods), 11), sharey="row", squeeze=False
+    2,
+    len(methods),
+    figsize=(TEXTWIDTH_IN, TEXTWIDTH_IN),
+    sharey="row",
+    squeeze=False,
+    dpi=300,
+    layout="constrained",
 )
 for ax, method in zip(axes[0], methods):
     method_df = results_df[results_df["method"] == method]
@@ -438,7 +453,6 @@ for ax, method in zip(axes[1], methods):
     )
     ax.set_xlabel("Difference (mm)")
     ax.legend()
-fig.tight_layout()
 save_fig(fig, "error_distribution")
 plt.show()
 
