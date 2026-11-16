@@ -5,10 +5,23 @@ import warnings
 
 import cmb
 import matplotlib
+import matplotlib.pyplot as plt
 import mne
 import numpy as np
 import pandas as pd
+import pyvista as pv
+import pyvistaqt as pvqt
+import seaborn as sns
+from matplotlib import font_manager
+from matplotlib.axes import Axes
+from matplotlib.cm import ScalarMappable
+from matplotlib.collections import LineCollection
+from matplotlib.colors import Normalize
+from matplotlib.figure import Figure
+from matplotlib.transforms import Bbox
+from pyvista import BasePlotter
 from scipy.stats import wilcoxon
+from vtkmodules.vtkCommonCore import VTK_FONT_FILE
 
 from config import (
     TEXTWIDTH_IN,
@@ -25,22 +38,6 @@ from config import (
     subject_labels,
 )
 from config import subject as mesh_subject
-
-# Interactive windows unless a backend is set (e.g. MPLBACKEND=Agg for headless runs).
-if "MPLBACKEND" not in os.environ:
-    matplotlib.use("qtagg")
-
-import matplotlib.pyplot as plt
-import pyvista as pv
-import pyvistaqt as pvqt
-import seaborn as sns
-from matplotlib.axes import Axes
-from matplotlib.cm import ScalarMappable
-from matplotlib.collections import LineCollection
-from matplotlib.colors import Normalize
-from matplotlib.figure import Figure
-from matplotlib.transforms import Bbox
-from pyvista import BasePlotter
 
 # VTK renders through X11, so Qt must use xcb on Wayland too.
 os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
@@ -67,6 +64,11 @@ pal = dict(zip(hue_order, ("#4C72B0", "#DD8452")))
 diff_name = "patch-dipole − full"
 diff_label = f"{diff_name.capitalize()} (mm)"
 diff_cmap = "vlag"  # seaborn's blue-white-red diverging map
+# Font file of the matplotlib font (set_plot_style), so that the text in the 3D views
+# has the same font family as in the other plots (VTK has no font lookup by name).
+font_file = font_manager.findfont(
+    font_manager.FontProperties(family=plt.rcParams["font.family"])
+)
 
 # Errors are plotted on a log scale: they span ~0.01–140 mm, and on a linear scale the
 # long sLORETA tail (~5% of patches > 50 mm) would squeeze the bulk of the data.
@@ -697,7 +699,7 @@ def plot_group_3d(
         shape=(len(methods) + 1, 6),
         row_weights=[0.15] + [1] * len(methods),
         # The last column is wider for its longer color bar title.
-        col_weights=[0.1, 1, 1, 0.3, 1, 0.45],
+        col_weights=[0.1, 1, 1, 0.35, 1, 0.55],
         # Color bar columns span all method rows.
         groups=[(np.s_[1:], 3), (np.s_[1:], 5)],
         window_size=(1800, 600),
@@ -712,8 +714,9 @@ def plot_group_3d(
             panel_labels[name],
             position=(0.5, 0.5),
             viewport=True,
-            font_size=16,
+            font_size=20,
             color="black",
+            font_file=font_file,
         )
         col_title.prop.justification_horizontal = "center"
         col_title.prop.justification_vertical = "center"
@@ -721,7 +724,12 @@ def plot_group_3d(
     for row, method in enumerate(methods, start=1):
         plotter.subplot(row, 0)
         row_title = plotter.add_text(
-            method, position=(0.5, 0.5), viewport=True, font_size=16, color="black"
+            method,
+            position=(0.5, 0.5),
+            viewport=True,
+            font_size=20,
+            color="black",
+            font_file=font_file,
         )
         row_title.prop.orientation = 90
         row_title.prop.justification_horizontal = "center"
@@ -753,7 +761,7 @@ def plot_group_3d(
     # title). They must differ: pyvista shares the color map of bars with one title.
     for name, col, title in [("full", 3, bar_titles[0]), ("diff", 5, bar_titles[1])]:
         plotter.subplot(1, col)
-        plotter.add_scalar_bar(
+        scalar_bar = plotter.add_scalar_bar(
             title=title,
             mapper=actors[name].mapper,
             n_labels=0,  # the ticks are annotations with the data values
@@ -763,7 +771,19 @@ def plot_group_3d(
             position_y=0.2,
             height=0.6,
             width=0.25,
+            # Fixed sizes: VTK would otherwise shrink the text to fit the bar.
+            title_font_size=26,
+            label_font_size=24,  # also the tick annotations
+            unconstrained_font_size=True,
         )
+        # The tick labels are annotations, which have their own text property.
+        for text_prop in (
+            scalar_bar.GetTitleTextProperty(),
+            scalar_bar.GetLabelTextProperty(),
+            scalar_bar.GetAnnotationTextProperty(),
+        ):
+            text_prop.SetFontFamily(VTK_FONT_FILE)
+            text_prop.SetFontFile(font_file)
     # Set on the first panel only: link_views gives every panel its camera (all
     # panels show the same surface).
     plotter.subplot(1, panel_cols["full"])
