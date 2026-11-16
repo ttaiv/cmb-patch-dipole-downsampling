@@ -699,10 +699,10 @@ def plot_group_3d(
         shape=(len(methods) + 1, 6),
         row_weights=[0.15] + [1] * len(methods),
         # The last column is wider for its longer color bar title.
-        col_weights=[0.1, 1, 1, 0.35, 1, 0.55],
+        col_weights=[0.1, 1, 1, 0.6, 1, 0.85],
         # Color bar columns span all method rows.
         groups=[(np.s_[1:], 3), (np.s_[1:], 5)],
-        window_size=(1800, 600),
+        window_size=(2050, 600),
         border=False,
         title=window_title,
     )
@@ -714,7 +714,7 @@ def plot_group_3d(
             panel_labels[name],
             position=(0.5, 0.5),
             viewport=True,
-            font_size=20,
+            font_size=24,
             color="black",
             font_file=font_file,
         )
@@ -727,7 +727,7 @@ def plot_group_3d(
             method,
             position=(0.5, 0.5),
             viewport=True,
-            font_size=20,
+            font_size=24,
             color="black",
             font_file=font_file,
         )
@@ -767,13 +767,14 @@ def plot_group_3d(
             n_labels=0,  # the ticks are annotations with the data values
             color="black",
             vertical=True,
-            position_x=0.45,  # room for the "≤ −10" style tick labels
+            position_x=0.4,  # room for the "≤ −10" style tick labels
             position_y=0.2,
             height=0.6,
-            width=0.25,
-            # Fixed sizes: VTK would otherwise shrink the text to fit the bar.
-            title_font_size=26,
-            label_font_size=24,  # also the tick annotations
+            width=0.15,
+            # Fixed sizes: VTK would otherwise shrink the text to fit the bar. Almost
+            # as large as the row/column titles (add_text doubles their font_size 24).
+            title_font_size=44,
+            label_font_size=40,  # also the tick annotations
             unconstrained_font_size=True,
         )
         # The tick labels are annotations, which have their own text property.
