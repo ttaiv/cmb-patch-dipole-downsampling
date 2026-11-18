@@ -152,6 +152,7 @@ subject_df = (
     .reset_index()
 )
 subject_df["cerebellum_pct"] *= 100  # convert to percent
+subject_df["cortex_pct"] = 100 - subject_df["cerebellum_pct"]
 subject_df["src_label"] = subject_df["src_type"].cat.rename_categories(src_type_labels)
 
 
@@ -498,9 +499,9 @@ fig.tight_layout()
 save_fig(fig, "paired_difference_by_subject")
 plt.show()
 
-# %% Plot: peaks in the cerebellum per subject (does not depend on the metric)
+# %% Plot: peaks in the cortex per subject (does not depend on the metric)
 plot_paired_subject_values(
-    "cerebellum_pct", "Peaks in cerebellum (%)", "cerebellum_peaks", metric_suffix=False
+    "cortex_pct", "Peaks in cortex (%)", "cortex_peaks", metric_suffix=False
 )
 
 # %% Plot: across-subject median on the cerebellar flatmap
