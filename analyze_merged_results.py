@@ -4,7 +4,6 @@ import pickle
 import warnings
 
 import cmb
-import matplotlib
 import matplotlib.pyplot as plt
 import mne
 import numpy as np
@@ -671,16 +670,16 @@ def plot_group_3d(
     data: dict[tuple[str, str], np.ndarray],
     color_maps: dict[str, tuple[str, Normalize, tuple[float, ...], str]],
     bar_titles: tuple[str, str],
-    view_direction: tuple[float, float, float],
-    view_up: tuple[float, float, float],
+    views: dict[str, tuple[tuple[float, float, float], tuple[float, float, float]]],
 ) -> pvqt.BackgroundPlotter:
-    """Grouped 3D view: rows methods, columns full, dipole, difference.
+    """Grouped 3D view: rows views × methods, columns full, dipole, difference.
 
     data holds the per-vertex values by (method, column name) and color_maps the color
     map, norm, color bar ticks and extend by column name ("full", "dipole", "diff"), as
     returned by get_color_map. bar_titles are the titles of the full/dipole and the
-    difference color bars. The camera looks at the mesh center from view_direction
-    (relative to the center), with view_up pointing up.
+    difference color bars. views maps a view name to the camera direction (from the
+    mesh center) and up vector of that view. The rows are method-major (all views of
+    the first method, then all views of the next), and each view has its own camera.
 
     The panels show the normed data (0–1, values beyond the limits get the end colors)
     and the color bars label the ticks with their data values, so any matplotlib norm
@@ -688,22 +687,43 @@ def plot_group_3d(
     (extend "max", "min" or "both") are labeled "≥ <limit>" / "≤ <limit>".
 
     As in the flatmap, the source spaces are column titles and the methods row
-    titles.
+    titles, one per method centered on the rows of its views.
     """
-    # Rows: column titles, then one per method. Columns: row titles, full,
-    # patch-dipole, their color bar, difference, its color bar. The titles have their
-    # own row and column so that they don't cover the meshes. The window is about as
-    # high as the wide meshes need (VTK fits a mesh to the panel height, so the zoom
-    # below makes the meshes fill the panel width).
+    # First grid row of each method: the grid row 0 has the column titles, and an
+    # empty, low spacer row separates the methods.
+    method_rows = {method: 1 + i * (len(views) + 1) for i, method in enumerate(methods)}
+    # Grid row -> (view, method) of the mesh rows.
+    rows = {
+        first_row + i: (view, method)
+        for method, first_row in method_rows.items()
+        for i, view in enumerate(views)
+    }
+    n_grid_rows = max(rows) + 1
+    spacer_weight = 0.1
+    # Rows: column titles, then one per method and view (with the spacer rows between
+    # the methods). Columns: row titles, full, patch-dipole, their color bar,
+    # difference, its color bar. The titles have their own row and column so that they
+    # don't cover the meshes. The window is about as high as the wide meshes need (VTK
+    # fits a mesh to the panel height, so the zoom below makes the meshes fill the
+    # panel width).
     panel_cols = {"full": 1, "dipole": 2, "diff": 4}
     plotter = pvqt.BackgroundPlotter(
-        shape=(len(methods) + 1, 6),
-        row_weights=[0.15] + [1] * len(methods),
+        shape=(n_grid_rows, 6),
+        row_weights=[0.15]
+        + [1 if row in rows else spacer_weight for row in range(1, n_grid_rows)],
         # The last column is wider for its longer color bar title.
         col_weights=[0.1, 1, 1, 0.6, 1, 0.85],
-        # Color bar columns span all method rows.
-        groups=[(np.s_[1:], 3), (np.s_[1:], 5)],
-        window_size=(2050, 600),
+        # Color bar columns span all mesh rows, and each row title spans the rows of
+        # its method.
+        groups=[(np.s_[1:], 3), (np.s_[1:], 5)]
+        + [
+            (np.s_[first_row : first_row + len(views)], 0)
+            for first_row in method_rows.values()
+        ],
+        window_size=(
+            2050,
+            round(60 + 270 * (len(rows) + spacer_weight * (len(methods) - 1))),
+        ),
         border=False,
         title=window_title,
     )
@@ -721,9 +741,8 @@ def plot_group_3d(
         )
         col_title.prop.justification_horizontal = "center"
         col_title.prop.justification_vertical = "center"
-    actors = {}
-    for row, method in enumerate(methods, start=1):
-        plotter.subplot(row, 0)
+    for method, first_row in method_rows.items():
+        plotter.subplot(first_row, 0)
         row_title = plotter.add_text(
             method,
             position=(0.5, 0.5),
@@ -735,6 +754,8 @@ def plot_group_3d(
         row_title.prop.orientation = 90
         row_title.prop.justification_horizontal = "center"
         row_title.prop.justification_vertical = "center"
+    actors = {}
+    for row, (_, method) in rows.items():
         for name, col in panel_cols.items():
             cmap, norm, ticks, extend = color_maps[name]
             # Proper minus sign (U+2212) in the negative ticks, as in matplotlib.
@@ -786,27 +807,35 @@ def plot_group_3d(
         ):
             text_prop.SetFontFamily(VTK_FONT_FILE)
             text_prop.SetFontFile(font_file)
-    # Set on the first panel only: link_views gives every panel its camera (all
-    # panels show the same surface).
-    plotter.subplot(1, panel_cols["full"])
+    # One camera per view, set on the view's first panel; link_views gives it to all
+    # panels of that view's rows (they show the same surface from the same side), so
+    # rotating/zooming a panel moves only the panels of the same view.
     center = np.array(pv.PolyData(verts).center)
-    plotter.camera.focal_point = center
-    plotter.camera.position = center + view_direction
-    plotter.camera.up = view_up
-    plotter.reset_camera()
-    plotter.camera.zoom(1.9)  # fill the panel width (more would cut the mesh sides)
-    # Rotate/zoom all panels together with the camera of the first mesh panel (the
-    # default would take the camera of the first, empty title panel).
-    plotter.link_views(plotter.renderers.loc_to_index((1, panel_cols["full"])))
+    for view, (view_direction, view_up) in views.items():
+        view_rows = [row for row, (v, _) in rows.items() if v == view]
+        plotter.subplot(view_rows[0], panel_cols["full"])
+        plotter.camera.focal_point = center
+        plotter.camera.position = center + view_direction
+        plotter.camera.up = view_up
+        plotter.reset_camera()
+        plotter.camera.zoom(1.9)  # fill the panel width (more would cut the sides)
+        plotter.link_views(
+            [
+                plotter.renderers.loc_to_index((row, col))
+                for row in view_rows
+                for col in panel_cols.values()
+            ]
+        )
     plotter.render()  # make the Qt render window up to date for the screenshot
     return plotter
 
 
 # Surfaces of the 3D views, also used by the cortex peak views below: vertices,
 # triangles, label, and the camera direction (from the mesh center) and up vector of
-# a posterior view. The folded mesh is in the MRI frame, viewed from -y with z up as
-# in cmb.visualization.plot_normal. The inflated atlas mesh is rotated relative to it
-# (x flipped, y and z swapped), so the same view is from -z with y up.
+# a posterior and an anterior view. The folded mesh is in the MRI frame, viewed from
+# -y (posterior) or +y (anterior) with z up, as in cmb.visualization.plot_normal. The
+# inflated atlas mesh is rotated relative to it (x flipped, y and z swapped), so the
+# same views are from -z and +z with y up.
 cb_src = mne.read_source_spaces(simulation_src_file)[1]
 dense_idx = cerebellum_geo["dw_data"][simulation_cerebellum_subsampling]
 surfaces = {
@@ -814,21 +843,19 @@ surfaces = {
         cerebellum_geo["verts_inflated_fs"][dense_idx],
         cerebellum_geo["dw_data"][f"{simulation_cerebellum_subsampling}_tris"],
         "inflated atlas",
-        (0, 0, -1),
-        (0, 1, 0),
+        {"posterior": ((0, 0, -1), (0, 1, 0)), "anterior": ((0, 0, 1), (0, 1, 0))},
     ),
     "folded": (
         cb_src["rr"],
         cb_src["tris"],
         f"{mesh_subject} mesh",
-        (0, -1, 0),
-        (0, 0, 1),
+        {"posterior": ((0, -1, 0), (0, 0, 1)), "anterior": ((0, 1, 0), (0, 0, 1))},
     ),
 }
 group_plotters = []  # keep references so the windows stay open
 if make_3d_plots:
     for surface, surface_info in surfaces.items():
-        verts, tris, surface_label, view_direction, view_up = surface_info
+        verts, tris, surface_label, views = surface_info
         plotter = plot_group_3d(
             verts,
             tris,
@@ -837,8 +864,7 @@ if make_3d_plots:
             data=flatmap_data,
             color_maps={name: get_color_map(name) for name in panel_labels},
             bar_titles=("Error (mm)", "Difference (mm)"),
-            view_direction=view_direction,
-            view_up=view_up,
+            views=views,
         )
         save_screenshot(plotter, f"group_{surface}")
         group_plotters.append(plotter)
@@ -907,7 +933,7 @@ plt.show()
 # %% Plot: where the peak goes to the cortex in 3D, inflated atlas and folded mesh
 if make_3d_plots:
     for surface, surface_info in surfaces.items():
-        verts, tris, surface_label, view_direction, view_up = surface_info
+        verts, tris, surface_label, views = surface_info
         plotter = plot_group_3d(
             verts,
             tris,
@@ -916,8 +942,7 @@ if make_3d_plots:
             data=cortex_data,
             color_maps=cortex_color_maps,
             bar_titles=("Cortex frac.", "Difference"),
-            view_direction=view_direction,
-            view_up=view_up,
+            views=views,
         )
         save_screenshot(plotter, f"cortex_peaks_{surface}", metric_suffix=False)
         group_plotters.append(plotter)
