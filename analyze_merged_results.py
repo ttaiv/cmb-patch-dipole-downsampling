@@ -473,6 +473,63 @@ for ax, method in zip(axes[1], methods):
 save_fig(fig, "error_distribution")
 plt.show()
 
+# %% Plot: errors colored by the source space of the peak (cerebellum or cortex)
+# Stacked histograms: the outline is the whole error distribution of the panel, and the
+# colors show which part of it comes from patches whose peak is in the cortex.
+peak_location_order = ["cerebellum", "cortex"]
+peak_location_pal = dict(zip(peak_location_order, ("#55A868", "#C44E52")))
+peak_location_df = results_df.assign(
+    peak_location=np.where(results_df["in_cerebellum"], "cerebellum", "cortex")
+)
+# The same 60 log-spaced bins in every panel (with log_scale, binrange is in log10).
+error_binrange = tuple(np.log10(results_df["error_mm"].agg(["min", "max"])))
+fig, axes = plt.subplots(
+    len(src_types),
+    len(methods),
+    figsize=(TEXTWIDTH_IN, TEXTWIDTH_IN * 0.8),
+    sharex=True,
+    sharey=True,
+    squeeze=False,
+    dpi=300,
+    layout="constrained",
+)
+for row, src_type in zip(axes, src_types):
+    for ax, method in zip(row, methods):
+        panel_df = peak_location_df[
+            (peak_location_df["method"] == method)
+            & (peak_location_df["src_type"] == src_type)
+        ]
+        sns.histplot(
+            data=panel_df,
+            x="error_mm",
+            hue="peak_location",
+            hue_order=peak_location_order,
+            palette=peak_location_pal,
+            bins=60,
+            binrange=error_binrange,
+            log_scale=True,
+            multiple="stack",
+            element="step",
+            legend=False,
+            ax=ax,
+        )
+        cortex_pct = 100 * (panel_df["peak_location"] == "cortex").mean()
+        ax.set_title(
+            f"{method}, {src_type_labels[src_type]}\n({cortex_pct:.0f}% of peaks in cortex)"
+        )
+        ax.set_xlabel(metric_label)
+fig.legend(
+    [
+        plt.Rectangle((0, 0), 1, 1, color=peak_location_pal[loc])
+        for loc in peak_location_order
+    ],
+    [f"peak in {loc}" for loc in peak_location_order],
+    loc="outside upper center",
+    ncols=len(peak_location_order),
+)
+save_fig(fig, "error_by_peak_location")
+plt.show()
+
 # %% Plot: paired per-patch differences per subject
 fig, axes = plt.subplots(
     len(methods), 1, figsize=(9, 3.5 * len(methods)), sharex=True, squeeze=False
