@@ -125,17 +125,16 @@ with open("/u/69/taivait1/unix/cmb_data/data/cerebellum_geo", "rb") as f:
     cb_data = pickle.load(f)
 
 # %% Plot estimated activation at 130 ms.
+# Take absolute value of activation before interpolating it onto the meshes, so that
+# opposite-signed neighbouring sources don't cancel out in the interpolation.
 cortex_data, cerebellum_data = get_plot_data_from_stc(
-    stc=stc,
+    stc=abs(stc),
     fwd_src=fwd["src"],
     time=0.13,
     cerebellum_geo=cb_data,
     cerebellum_subsampling=cerebellum_subsampling,
     cerebellum_idx=1,
 )
-# Take absolute value of activation.
-cortex_data = np.abs(cortex_data)
-cerebellum_data = np.abs(cerebellum_data)
 
 plotter = cmb.visualization.plot_normal(
     src_cerebellum=fwd["src"][1],  # pyright: ignore[reportArgumentType]
