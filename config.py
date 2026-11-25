@@ -95,9 +95,24 @@ forward_dipole_file = (
     _forward_dir / f"{subject}_{cortex_spacing}_dipole_1_layer_fwd.fif"
 )
 
-dipole_fit_results_file = (
-    _base_dir / "dipole_fit" / subject / f"dipole_fit_results_{subject}_mag.joblib"
+
+def get_dipole_fit_results_file(subject: str = subject) -> Path:
+    """Dipole fit results (list of PosRestrictedDipoleFitResult) of one subject.
+
+    The subject defaults to the one set above; pass it to get another subject's file.
+    """
+    return (
+        _base_dir / "dipole_fit" / subject / f"dipole_fit_results_{subject}_mag.joblib"
+    )
+
+
+dipole_fit_results_file = get_dipole_fit_results_file()
+# Dipole fit results of all subjects (one row per subject and patch).
+dipole_fit_df_file = (
+    _base_dir / "dipole_fit" / "all_subjects_dipole_fit_results.parquet"
 )
+# Figures of the dipole fit results of all subjects.
+dipole_fit_plots_dir = Path(__file__).parent / "plots" / "dipole_fit"
 
 _inverse_dir = _base_dir / "inverse" / subject
 noise_cov_file = _inverse_dir / f"{subject}_noise_cov.fif"
@@ -151,6 +166,10 @@ def get_localization_results_file(
 
 # All subjects listed in subjects.txt
 subjects_file = Path(__file__).parent / "subjects.txt"
+# Subject labels in plots: S1, S2, ... in the order of subjects.txt.
+subject_labels = {
+    s: f"S{i}" for i, s in enumerate(subjects_file.read_text().split(), start=1)
+}
 # Subjects left out of the group analysis (e.g. ["sub-s01y1"]).
 excluded_subjects: list[str] = []
 # Localization results of all subjects, methods and source spaces in one file.
@@ -159,6 +178,31 @@ merged_localization_results_file = (
 )
 # Figures of the group analysis.
 group_plots_dir = Path(__file__).parent / "plots" / "poisson_group"
+# Figure illustrating the pipeline for one simulated patch of one subject.
+pipeline_figure_plots_dir = Path(__file__).parent / "plots" / "pipeline_figure"
+# Localization error used in the group analysis: "seed" (distance from the patch
+# seed) or "patch" (distance from the nearest patch vertex).
+error_metric = "seed"
+
+TEXTWIDTH_CM = 14.2  # \the\textwidth = 404.02913pt
+TEXTWIDTH_IN = 5.59
+
+
+def set_plot_style():
+    """Match thesis figures to the LaTeX document (Times-style font, 12pt body)."""
+    import seaborn as sns
+
+    sns.set_theme(
+        style="whitegrid",
+        context="paper",
+        font_scale=1.15,
+        rc={
+            "font.family": "serif",
+            "font.serif": ["TeX Gyre Termes", "STIXGeneral"],
+            "mathtext.fontset": "stix",
+            "pdf.fonttype": 42,
+        },
+    )
 
 
 overwrite = False
