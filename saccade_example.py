@@ -119,6 +119,7 @@ stc = mne.minimum_norm.apply_inverse(
     method="dSPM",
 )
 assert isinstance(stc, mne.SourceEstimate)
+stc.save(Path.cwd() / "data" / f"{subject}_stc.h5", ftype="h5")
 
 # %% Load cerebellum geometry data.
 with open("/u/69/taivait1/unix/cmb_data/data/cerebellum_geo", "rb") as f:
