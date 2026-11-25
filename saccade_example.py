@@ -7,7 +7,7 @@ import cmb
 import mne
 import numpy as np
 
-from helpers import get_plot_data_from_stc
+from helpers import calculate_source_areas, get_plot_data_from_stc
 
 logging.basicConfig(level=logging.INFO)
 
@@ -29,11 +29,6 @@ evoked_fname = (
 )
 # NOTE: Left and condition "saccadelight" (matches first element of evokeds list)
 cov_fname_left = processed_meg_dir / "inverse" / f"{subject}_saccadelight-left-cov.fif"
-"""
-dipole_fit_results_fname = (
-    processed_meg_dir / "cmb_dipoles" / f"fit_results_{subject}_mag.joblib"
-)
-"""
 
 # %% Create the source space
 segmentation = cmb.segment_cerebellum(
@@ -64,12 +59,13 @@ src = cmb.setup_full_source_space(
     cerebellum_subsampling=cerebellum_subsampling,
     subjects_dir=subjects_dir,
     cerebellum_surf_fname=cerebellum_surf_fname,
-    spacing=2,  # approximate spacing for cerebrum in mm
+    spacing="oct6",
 )
 
 # %% Create the forward solution.
 fwd_fname = Path.cwd() / "data" / f"{subject}_fwd.fif"
 
+# Skip time-consuming calculation if forward has been created already.
 if not fwd_fname.exists():
     bem_surfaces = mne.make_bem_model(
         subject,
@@ -102,6 +98,11 @@ evoked = evoked_list[0]
 
 noise_cov = mne.read_cov(cov_fname_left)
 
+# Set prior source variance based on source areas.
+cortex_areas = calculate_source_areas(fwd["src"][0])
+cerebellum_areas = calculate_source_areas(fwd["src"][1])
+all_areas = np.concatenate([cortex_areas, cerebellum_areas])
+
 inverse_operator = mne.minimum_norm.make_inverse_operator(
     info=evoked.info,
     forward=fwd,
@@ -109,6 +110,7 @@ inverse_operator = mne.minimum_norm.make_inverse_operator(
     depth=None,  # pyright: ignore[reportArgumentType]
     fixed=True,  # pyright: ignore[reportArgumentType]
     rank=None,
+    source_cov=all_areas,
 )
 stc = mne.minimum_norm.apply_inverse(
     evoked,
