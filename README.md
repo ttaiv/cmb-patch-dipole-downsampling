@@ -19,6 +19,11 @@
 
 `plot_dipole_fit_results.py` plots the goodness of fit of the patch-dipole fits of all subjects in `subjects.txt` (run after step 7 has finished for every subject; figures in the `png/` and `pdf/` subdirectories of `plots/dipole_fit/`). It caches a table of all subjects' fits next to the dipole fit results and remakes it when the subjects or fit files change.
 
+`plot_pipeline_figure.py` and `plot_evoked.py` make the panels of the pipeline figure for one simulated patch (`patch_idx` in each script, keep them the same) of the config subject. Figures go to the `png/`, `pdf/` and `svg/` subdirectories of `plots/pipeline_figure/`.
+
+- `plot_pipeline_figure.py` - the simulated patch on the inflated cerebellum, its source waveform, and the source estimates of every method in both source spaces (needs steps 1–12 for that subject).
+- `plot_evoked.py` - the simulated evoked response with noise: gradiometer and magnetometer butterfly plots with topomaps at the peak time (needs steps 1–11).
+
 `calculate_snr.py` (SNR of each simulated patch) is not currently part of the pipeline. It loads all simulated and clean evokeds at once, which takes ~15 GB of memory for 1000 patches.
 
 # Simulation patches
