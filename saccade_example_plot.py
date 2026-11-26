@@ -75,6 +75,18 @@ def make_mesh(src_space: dict, data: np.ndarray) -> pv.PolyData:
     return mesh
 
 
+# Color bar ticks as annotations, so that the clipped ends can be labeled "≤ 6" /
+# "≥ 20" (VTK color bars have no extension arrows). An end is marked only if some
+# plotted cortex or cerebellum value is beyond it.
+all_values = np.concatenate([np.concatenate(data) for data in plot_data.values()])
+ticks = np.linspace(*clim, 3)
+tick_labels = [f"{tick:g}" for tick in ticks]
+if all_values.min() < clim[0]:
+    tick_labels[0] = f"\u2264 {tick_labels[0]}"
+if all_values.max() > clim[1]:
+    tick_labels[-1] = f"\u2265 {tick_labels[-1]}"
+annotations = dict(zip(ticks.tolist(), tick_labels))
+
 # Columns: full, patch-dipole, color bar.
 plotter = pvqt.BackgroundPlotter(
     shape=(1, 3),
@@ -93,6 +105,7 @@ for col, (src_type, (cortex_data, cerebellum_data)) in enumerate(plot_data.items
             cmap=cmap,
             clim=clim,
             show_scalar_bar=False,
+            annotations=annotations,
         )
     title = plotter.add_text(
         src_type_labels[src_type],
@@ -110,11 +123,10 @@ plotter.subplot(0, 2)
 scalar_bar = plotter.add_scalar_bar(
     title=method,
     mapper=actor.mapper,  # pyright: ignore[reportPossiblyUnboundVariable]
-    n_labels=3,
-    fmt="%.0f",
+    n_labels=0,  # the ticks are the annotations
     color="black",
     vertical=True,
-    position_x=0.2,
+    position_x=0.45,  # room for the "≤ 6" tick label on the left
     position_y=0.2,
     height=0.6,
     width=0.25,
@@ -126,6 +138,7 @@ scalar_bar = plotter.add_scalar_bar(
 for text_prop in (
     scalar_bar.GetTitleTextProperty(),
     scalar_bar.GetLabelTextProperty(),
+    scalar_bar.GetAnnotationTextProperty(),  # the tick labels
 ):
     text_prop.SetFontFamily(VTK_FONT_FILE)
     text_prop.SetFontFile(font_file)
