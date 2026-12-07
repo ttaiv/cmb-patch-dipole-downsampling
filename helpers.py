@@ -69,38 +69,6 @@ def print_stats_for_source_space(space: dict) -> None:
         )
 
 
-def get_patch_activation_data_for_plotting(
-    patch_index: int,
-    fwd: mne.Forward,
-    cb_data: dict,
-    cerebellum_subsampling: Literal["sparse", "dense"],
-    mixed_source_space: bool = False,
-) -> np.ndarray:
-    """Get activation data for a specific cerebellum patch, ready to be plotted."""
-    if mixed_source_space:
-        # Handle modern mixed source space with cerebellum and cortex.
-        cb_src = fwd["src"][2]
-    else:
-        # Fall back to hack.
-        cb_src = fwd["src"][1]
-
-    cerebellum_labels = get_subsampled_cerebellum_labels(
-        cb_data, subsampling=cerebellum_subsampling, set_hemi_cerebellum=True
-    )
-    # These indices are within specified subsampling.
-    patch_vertices = cerebellum_labels[patch_index].vertices
-    cb_fwd_vertices = cb_src["vertno"]
-
-    active_vertices_mask = np.isin(cb_fwd_vertices, patch_vertices)
-    cerebellum_active_mask = np.zeros(cb_src["nuse"])
-    cerebellum_active_mask[active_vertices_mask] = 1
-
-    cb_plot_data = cmb.visualization.morph_cerebellum_data(
-        cerebellum_active_mask, cb_src, cb_data, cerebellum_subsampling
-    )
-    return cb_plot_data
-
-
 def calculate_cerebellum_patch_areas(
     cerebellum_src: dict,
     cb_data: dict,
@@ -321,20 +289,6 @@ def vertex_areas(src):
     return np.concatenate(areas)
 
 
-# By Seela
-def forward_to_current_density(fwd):
-    # ensure normal constraint
-    fwd = mne.convert_forward_solution(fwd, force_fixed=True, verbose="ERROR")
-
-    # scale lead field with vertex areas
-    vert_areas = vertex_areas(fwd["src"])
-    vert_areas_free = np.repeat(vert_areas, repeats=3)
-    fwd["sol"]["data"] *= vert_areas
-    fwd["_orig_sol"] *= vert_areas_free
-
-    return fwd
-
-
 def calculate_triangle_areas(rr: np.ndarray, tris: np.ndarray) -> np.ndarray:
     """
     Calculate the area of each triangle in a FreeSurfer mesh.
@@ -363,36 +317,6 @@ def calculate_triangle_areas(rr: np.ndarray, tris: np.ndarray) -> np.ndarray:
     # Calculate the area of each triangle using the cross product.
     tri_normals = np.cross((r2 - r1), (r3 - r1))
     return 0.5 * np.linalg.norm(tri_normals, axis=1)
-
-
-def normalize_stc(stc: mne.SourceEstimate, divisors: np.ndarray) -> mne.SourceEstimate:
-    """Divide the data in a SourceEstimate by a 1D array of divisors.
-
-    Parameters
-    ----------
-    stc : mne.SourceEstimate
-        The source estimate to normalize.
-    divisors : np.ndarray
-        A 1D array of divisors with length equal to the number of dipoles in the source estimate.
-
-    Returns
-    -------
-    mne.SourceEstimate
-        A new SourceEstimate with the data normalized by the divisors.
-    """
-    data = stc.data
-    assert isinstance(data, np.ndarray)
-    n_dipoles = data.shape[0]
-
-    if divisors.shape[0] != n_dipoles:
-        raise ValueError(
-            f"Length of divisors ({divisors.shape[0]}) does not match number of dipoles in stc ({n_dipoles})."
-        )
-
-    normalized_stc = stc.copy()  # deepcopy
-    normalized_stc.data = data / divisors[:, None]
-
-    return normalized_stc
 
 
 def calculate_vertex_areas(rr: np.ndarray, tris: np.ndarray) -> np.ndarray:
@@ -454,122 +378,6 @@ def calculate_source_areas(src_space: dict) -> np.ndarray:
     )
     # Select used vertices in the subsampled source space (others have area 0)
     return vert_areas[src_space["vertno"]]
-
-
-def apply_source_weights_to_forward(fwd, weights: np.ndarray, copy=True) -> mne.Forward:
-    """Apply source weights to the forward solution.
-
-    Parameters
-    ----------
-    fwd : mne.Forward
-        The forward solution to which the weights will be applied.
-    weights : np.ndarray
-        A 1D array of source weights to apply. The length must match the number of dipoles in the forward solution.
-    copy : bool, optional
-        If True (default), a copy of the forward solution is returned. If False, the forward solution is modified in place.
-
-    Returns
-    -------
-    mne.Forward
-        The forward solution with the source weights applied.
-    """
-    fwd = fwd.copy() if copy else fwd  # fwd.copy() is a deep copy
-    n_cols = fwd["sol"]["data"].shape[1]
-
-    # Handle fixed vs. free orientations
-    if n_cols == len(weights) * 3:
-        print("Free orientation detected. Repeating weights for each dipole.")
-        weights_fwd = np.repeat(weights, 3)
-    elif n_cols == len(weights):
-        print("Fixed orientation detected. Using weights as is.")
-        weights_fwd = weights
-    else:
-        raise ValueError("Mismatch between forward columns and dipole count.")
-
-    # Scale the leadfield matrix columns
-    fwd["sol"]["data"] *= weights_fwd
-
-    return fwd
-
-
-def convert_source_areas_to_source_weights(
-    areas: np.ndarray, depth: float | None = 0.8, inverse_params: dict | None = None
-) -> np.ndarray:
-    """Convert source areas to source weights for current density scaling.
-
-    In the case of no depth weighting, the weights are simply the square root of the areas.
-    If depth weighting is applied, the weights are scaled by the depth prior computed from the forward solution and inverse parameters.
-
-    Parameters
-    ----------
-    areas : np.ndarray
-        Array of source areas for each dipole.
-    depth : float | None, optional
-        Depth weighting exponent. If None, no depth weighting is applied. Default is 0.8.
-    inverse_params : dict | None, optional
-        Dictionary containing the parameters needed to compute the depth prior. Must contain keys:
-        'forward', 'info', 'noise_cov', 'fixed', 'rank', 'use_cps'. Required if depth is not None.
-
-    Returns
-    -------
-    np.ndarray
-        Array of source weights for each dipole. Shape is the same as `areas`.
-    """
-    from mne.minimum_norm.inverse import _prepare_forward
-
-    if depth is None:
-        return np.sqrt(areas)
-
-    if inverse_params is None or not all(
-        key in inverse_params
-        for key in ["forward", "info", "noise_cov", "fixed", "rank", "use_cps"]
-    ):
-        raise ValueError(
-            "inverse_params must be provided with keys: 'forward', 'info', 'noise_cov', 'fixed', 'rank', 'use_cps' to compute depth weighting."
-        )
-    # Put custom depth weighting exponent and otherwise use defaults from make_inverse_operator.
-    depth_weighting_params = {
-        "exp": depth,
-        "limit": 10.0,
-        "limit_depth_chs": True,
-        "combine_xyz": "spectral",
-        "allow_fixed_depth": False,
-    }
-    print(
-        "Calling MNE's _prepare_forward to compute depth prior for current density scaling..."
-    )
-    result = _prepare_forward(
-        loose=0 if inverse_params["fixed"] else 0.2,  # default in make_inverse_operator
-        pca="white",  # always pca="white" in make_inverse_operator
-        **inverse_params,
-        **depth_weighting_params,
-    )
-    depth_prior = np.asarray(result[3])  # extract just the depth prior from the result
-
-    # Handle free orientations case.
-    if len(depth_prior) == len(areas) * 3:
-        print(
-            "Handling free orientation: extracting depth weights for X, Y, Z orientations."
-        )
-        # Extract the weights for X, Y, and Z orientations
-        x_weights = depth_prior[0::3]
-        y_weights = depth_prior[1::3]
-        z_weights = depth_prior[2::3]
-        if not (
-            np.allclose(x_weights, y_weights) and np.allclose(x_weights, z_weights)
-        ):
-            raise ValueError(
-                "Safety check failed: The depth weights for the X, Y, and Z "
-                "orientations of the dipoles are not identical."
-            )
-        depth_prior = x_weights
-    elif len(depth_prior) != len(areas):
-        raise ValueError(
-            f"Shape mismatch: depth_prior has {len(depth_prior)} elements, "
-            f"but areas has {len(areas)} elements."
-        )
-
-    return np.sqrt(depth_prior) * np.sqrt(areas)
 
 
 def simulate_stc_data(
