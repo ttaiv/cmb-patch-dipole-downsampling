@@ -1,3 +1,14 @@
+# CMB patch-dipole downsampling
+
+This repository contains code related to my master's thesis "Improved MEG source estimation tools for the cerebellum".
+The contents include
+
+- Implementation of a patch-dipole downsampling method for the cerebellar source space (based on fitting dipoles to MEG field
+patterns obtained by simulating cerebellar patch activations)
+- MEG source estimation pipeline that was used to validate the functionality of downsampled cerebellar source space (simulated ground truth patch activations)
+- Smaller MEG source estimation pipeline used to replicate cerebellar source estimates from another study using both full and
+patch-dipole downsampled source spaces.
+
 # Correct order to run the scripts
 
 1. `make_subject_dirs.py` - Create the subject specific output directories (set `subject` in `config.py` first).
