@@ -48,3 +48,24 @@ By default the scripts run for `subject` set in `config.py`. Setting the `SUBJEC
 ```
 
 Each step's output goes to `logs/<subject>/<subject>_<step>.log`. A failing step skips the remaining steps for that subject only. Don't run `pick_ica_components.py` with `run_pipeline.sh`: it is the manual ICA review step and has to be run interactively for each subject between `fit_ica.py` and `preprocess_meg.py`. `analyze_results.py` is also meant to be run interactively.
+
+# Pilot saccade example scripts
+
+The `saccade_example*.py` scripts are a separate, pilot-data example of the full and patch-dipole source-estimation workflows. They use `pilot01` and are not part of the main pipeline or `run_pipeline.sh`. Run them in this order:
+
+1. `saccade_example.py` - Create the dense full source space and forward, perform the dSPM source estimate, and save `data/pilot01_fwd.fif` and `data/pilot01_stc.h5`. This is the base forward for the dipole fitting.
+2. `saccade_example_fit_dipoles.py` - Load `data/pilot01_fwd.fif`, fit a position-restricted dipole for each CMB cerebellar patch, and save `data/fit_results_pilot01_mag.joblib`.
+3. `saccade_example_patch_dipole.py` - Load the pilot forward and dipole-fit results, create the patch-dipole source space and forward, and save `data/pilot01_patch_dipole_fwd.fif` and `data/pilot01_patch_dipole_stc.h5`.
+4. Run the plotting scripts after steps 1–3:
+   - `saccade_example_plot.py` - Plot cortex and cerebellum source estimates from the full and patch-dipole source spaces side by side.
+   - `saccade_example_plot_cerebellum.py` - Plot both source estimates on folded and inflated cerebellum meshes for comparison.
+
+```bash
+uv run python saccade_example.py
+uv run python saccade_example_fit_dipoles.py
+uv run python saccade_example_patch_dipole.py
+uv run python saccade_example_plot.py
+uv run python saccade_example_plot_cerebellum.py
+```
+
+The scripts currently set the subject and evoked-response date internally (`subject = "pilot01"`, `some_number = "240216"`) and use interactive plots. Run individual `# %%` cells if one of the plotting or long computation stages should not be run as a whole.
