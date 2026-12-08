@@ -1,6 +1,6 @@
 # CMB patch-dipole downsampling
 
-This repository contains code related to my master's thesis "Improved MEG source estimation tools for the cerebellum".
+This repository contains code related to my master's thesis **Improved MEG source estimation tools for the cerebellum**.
 The contents include
 
 1. Implementation of a patch-dipole downsampling method for the cerebellar source space (based on fitting dipoles to MEG field
@@ -17,11 +17,14 @@ patterns obtained by simulating cerebellar patch activations).
 All other files are related to the source estimation pipeline for the validation study (item 2. above).
 See section "Patch-dipole source space validation pipeline" below for more info.
 
-## Setting up Python environment
+## Running the scripts
 
-All required Python libraries are listed in `pyproject.toml`. The exact resolved versions are recorded in `uv.lock`, and `uv` is used to install the environment. Prerequisites: `uv` and `git` (MNE-Python is installed from a pinned git commit).
+### Prerequisites
 
-PyTorch is hardware-specific, so install its locked version manually before syncing the remaining dependencies:
+- [uv](https://docs.astral.sh/uv/)
+- Git
+
+### Setting up the environment
 
 1. Create and activate a virtual environment.
 
