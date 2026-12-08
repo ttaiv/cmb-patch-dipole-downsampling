@@ -1,7 +1,7 @@
 [project]
-name = "patch-dipole-src"
+name = "cmb-patch-dipole-downsampling"
 version = "0.1.0"
-description = "Add your description here"
+description = "Implementation of patch-dipole cerebellar downsampling and related source estimation pipelines."
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 dependencies = [

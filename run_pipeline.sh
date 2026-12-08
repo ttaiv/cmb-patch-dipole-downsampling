@@ -16,7 +16,7 @@
 set -u -o pipefail
 
 # Run from the project directory so relative paths (subjects.txt, logs/, scripts)
-# and `uv run` work no matter where the script is called from.
+# and `uv run --no-sync` work no matter where the script is called from.
 cd "$(dirname "$0")"
 
 # Subjects to run: all lines of subjects.txt, or the space-separated list given
@@ -68,7 +68,7 @@ for s in $subjects; do
         # them to the terminal and also writes them to the log file.
         # If the script exits with an error, record the subject and skip its
         # remaining steps (`continue 2` continues the outer subject loop).
-        if ! SUBJECT=$s uv run python "$step" 2>&1 | tee "$log"; then
+        if ! SUBJECT=$s uv run --no-sync python "$step" 2>&1 | tee "$log"; then
             echo "[$s] FAILED at $step (see $log)"
             failed+=("$s")
             continue 2

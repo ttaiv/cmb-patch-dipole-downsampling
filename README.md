@@ -1,4 +1,66 @@
-# Correct order to run the scripts
+# CMB patch-dipole downsampling
+
+This repository contains code related to my master's thesis **Improved MEG source estimation tools for the cerebellum**.
+The contents include
+
+1. Implementation of a patch-dipole downsampling method for the cerebellar source space (based on fitting dipoles to MEG field
+patterns obtained by simulating cerebellar patch activations).
+2. MEG source estimation pipeline that was used to validate the functionality of the downsampled cerebellar source space using simulated ground truth patch activations.
+3. MEG source estimation pipeline for replicating the cerebellar source estimate from the poster by Ruuskanen et al. (2024) using both full and patch-dipole downsampled source space.
+
+## Files
+
+- `dipole.py` - The dipole fitting implementation and related helper functions
+- `helpers.py` - Other helper functions
+- `saccade*.py` - Five scripts for replicating the the cerebellar source estimate from poster by Ruuskanen et al. (2024) using both full and patch-dipole downsampled source space (see section "Saccade example" below for more details)
+
+All other files are related to the source estimation pipeline for the validation study (item 2. above).
+See section "Patch-dipole source space validation pipeline" below for more info.
+
+## Running the scripts
+
+### Prerequisites
+
+- [uv](https://docs.astral.sh/uv/)
+- Git
+
+### Setting up the environment
+
+1. Create and activate a virtual environment.
+
+    ```bash
+    uv venv --python=3.12
+    source .venv/bin/activate  # Windows: .venv\Scripts\activate
+    ```
+
+2. Install the locked PyTorch version (`2.14.1`) for your hardware. Open the [PyTorch selector](https://pytorch.org/get-started/locally/) (or [previous versions](https://pytorch.org/get-started/previous-versions/) if 2.14.1 is no longer the latest), choose Pip and your compute platform, and copy the URL after `--index-url`.
+
+    ```bash
+    # Example for CPU-only installation.
+    uv pip install "torch==2.14.1" --index-url https://download.pytorch.org/whl/cpu
+    ```
+
+    If the selector shows no `--index-url`, run `uv pip install "torch==2.14.1"`.
+
+3. Install every other dependency from the lockfile, leaving PyTorch untouched.
+
+    ```bash
+    uv sync --locked --inexact --no-install-package torch
+    ```
+
+4. Run scripts from the repository root without environment synchronization.
+
+    ```bash
+    python <script_name.py>
+    # or
+    uv run --no-sync python <script_name.py>
+    ```
+
+In this environment, never run `uv run` without `--no-sync`, and never run `uv sync` without `--inexact --no-install-package torch`, because they can replace your PyTorch build. For multi-subject runs, use `run_pipeline.sh`; it also uses `uv run --no-sync`.
+
+## Patch-dipole source space validation pipeline
+
+### Script explanations and running order
 
 1. `make_subject_dirs.py` - Create the subject specific output directories (set `subject` in `config.py` first).
 2. `fit_ica.py` - Fit ICA to the resting-state MEG data and create a report of the automatically detected EOG/ECG components for visual inspection.
@@ -17,28 +79,18 @@
 15. `merge_subject_results.py` - Merge the results of all subjects in `subjects.txt` into one file (run after every subject has finished step 13).
 16. `analyze_merged_results.py` - Summarize and visualize the results of all subjects (figures in the `png/` and `pdf/` subdirectories of `plots/poisson_group/`). Subjects in `excluded_subjects` in `config.py` are left out, and `error_metric` in `config.py` chooses the localization error.
 
-`plot_dipole_fit_results.py` plots the goodness of fit of the patch-dipole fits of all subjects in `subjects.txt` (run after step 7 has finished for every subject; figures in the `png/` and `pdf/` subdirectories of `plots/dipole_fit/`). It caches a table of all subjects' fits next to the dipole fit results and remakes it when the subjects or fit files change.
+#### More visualization scripts
 
-`plot_pipeline_figure.py` and `plot_evoked.py` make the panels of the pipeline figure for one simulated patch (`patch_idx` in each script, keep them the same) of the config subject. Figures go to the `png/`, `pdf/` and `svg/` subdirectories of `plots/pipeline_figure/`.
+- `plot_dipole_fit_results.py`
+- `plot_pipeline_figure.py`
+- `plot_evoked.py`
 
-- `plot_pipeline_figure.py` - the simulated patch on the inflated cerebellum, its source waveform, and the source estimates of every method in both source spaces (needs steps 1–12 for that subject).
-- `plot_evoked.py` - the simulated evoked response with noise: gradiometer and magnetometer butterfly plots with topomaps at the peak time (needs steps 1–11).
+#### Extras
 
-`calculate_snr.py` (SNR of each simulated patch) is not currently part of the pipeline. It loads all simulated and clean evokeds at once, which takes ~15 GB of memory for 1000 patches.
+- `calculate_snr.py` - might be suitable for calculating SNR for each patch (generated with Claude Code and not checked by me)
+- `check_patch_coverage.py` can be used to study the coverage of sampled Poisson patches
 
-# Simulation patches
-
-The patches simulated as ground truth (steps 10-16) are Poisson disc sampled patches, independent of the CMB patches that define the patch-dipole source space (steps 7-9). They are sampled separately for each subject on the dense cerebellum of the three-layer forward by `make_simulation_patches.py` (1000 patches, 7.5 mm radius and spacing, set in `config.py`). Their outputs go to a `poisson/` subdirectory of the simulation and results directories.
-
-```bash
-./run_pipeline.sh make_subject_dirs.py make_simulation_patches.py \
-    simulate_stc_and_evoked.py source_estimate.py make_result_df.py
-uv run python merge_subject_results.py
-```
-
-`check_patch_coverage.py` shows the coverage of the Poisson patches for given parameters.
-
-# Running for several subjects
+### Running for several subjects
 
 By default the scripts run for `subject` set in `config.py`. Setting the `SUBJECT` environment variable overrides it, and `run_pipeline.sh` uses this to run steps for every subject in `subjects.txt` (or the ones given with `-s`) with plotting made non-blocking:
 
@@ -49,7 +101,7 @@ By default the scripts run for `subject` set in `config.py`. Setting the `SUBJEC
 
 Each step's output goes to `logs/<subject>/<subject>_<step>.log`. A failing step skips the remaining steps for that subject only. Don't run `pick_ica_components.py` with `run_pipeline.sh`: it is the manual ICA review step and has to be run interactively for each subject between `fit_ica.py` and `preprocess_meg.py`. `analyze_results.py` is also meant to be run interactively.
 
-# Pilot saccade example scripts
+## Saccade example
 
 The `saccade_example*.py` scripts are a separate, pilot-data example of the full and patch-dipole source-estimation workflows. They use `pilot01` and are not part of the main pipeline or `run_pipeline.sh`. Run them in this order:
 
@@ -60,12 +112,6 @@ The `saccade_example*.py` scripts are a separate, pilot-data example of the full
    - `saccade_example_plot.py` - Plot cortex and cerebellum source estimates from the full and patch-dipole source spaces side by side.
    - `saccade_example_plot_cerebellum.py` - Plot both source estimates on folded and inflated cerebellum meshes for comparison.
 
-```bash
-uv run python saccade_example.py
-uv run python saccade_example_fit_dipoles.py
-uv run python saccade_example_patch_dipole.py
-uv run python saccade_example_plot.py
-uv run python saccade_example_plot_cerebellum.py
-```
+## References
 
-The scripts currently set the subject and evoked-response date internally (`subject = "pilot01"`, `some_number = "240216"`) and use interactive plots. Run individual `# %%` cells if one of the plotting or long computation stages should not be run as a whole.
+- Ruuskanen, S., Iivanainen, J., Lauronen, S., Jousmäki, V., Grön, M., Parkkonen, L., & Hämäläinen, M. (2024, May 27-28). *Conventional and on-scalp measurements of MEG signals from the human cerebellum* [Poster presentation]. 7th Nordic MEG Conference (MEG Nord 2024), Gothenburg, Sweden.
