@@ -30,22 +30,22 @@ PyTorch is hardware-specific, so install its locked version manually before sync
     source .venv/bin/activate  # Windows: .venv\Scripts\activate
     ```
 
-2. Install the locked PyTorch version (`2.14.1`) for your hardware. Find the correct `--index-url` from this [PyTorch website](https://pytorch.org/get-started/previous-versions/).
+2. Install the locked PyTorch version (`2.14.1`) for your hardware. Open the [PyTorch selector](https://pytorch.org/get-started/locally/) (or [previous versions](https://pytorch.org/get-started/previous-versions/) if 2.14.1 is no longer the latest), choose Pip and your compute platform, and copy the URL after `--index-url`.
 
     ```bash
     # Example for CPU-only installation.
     uv pip install "torch==2.14.1" --index-url https://download.pytorch.org/whl/cpu
     ```
 
-    If the PyTorch webpage shows no `--index-url`, just run without it.
+    If the selector shows no `--index-url`, run `uv pip install "torch==2.14.1"`.
 
-3. Install every other dependency from the lockfile without replacing PyTorch.
+3. Install every other dependency from the lockfile, leaving PyTorch untouched.
 
     ```bash
-    uv sync --locked --no-install-package torch
+    uv sync --locked --inexact --no-install-package torch
     ```
 
-4. Run scripts without environment synchronization, so uv cannot replace the hardware-specific PyTorch build.
+4. Run scripts from the repository root without environment synchronization.
 
     ```bash
     python <script_name.py>
@@ -53,7 +53,7 @@ PyTorch is hardware-specific, so install its locked version manually before sync
     uv run --no-sync python <script_name.py>
     ```
 
-Do not run `uv sync` or `uv run` without `--no-sync` after installing the hardware-specific PyTorch build. For multi-subject runs, use `run_pipeline.sh`; it also uses `uv run --no-sync`.
+In this environment, never run `uv run` without `--no-sync`, and never run `uv sync` without `--inexact --no-install-package torch`, because they can replace your PyTorch build. For multi-subject runs, use `run_pipeline.sh`; it also uses `uv run --no-sync`.
 
 ## Patch-dipole source space validation pipeline
 
