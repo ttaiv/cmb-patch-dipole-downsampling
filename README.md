@@ -110,13 +110,6 @@ The `saccade_example*.py` scripts are a separate, pilot-data example of the full
    - `saccade_example_plot.py` - Plot cortex and cerebellum source estimates from the full and patch-dipole source spaces side by side.
    - `saccade_example_plot_cerebellum.py` - Plot both source estimates on folded and inflated cerebellum meshes for comparison.
 
-```bash
-uv run python saccade_example.py
-uv run python saccade_example_fit_dipoles.py
-uv run python saccade_example_patch_dipole.py
-uv run python saccade_example_plot.py
-uv run python saccade_example_plot_cerebellum.py
-```
 
 ## References
 
