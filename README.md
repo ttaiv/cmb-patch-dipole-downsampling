@@ -20,7 +20,36 @@ See section "Patch-dipole source space validation pipeline" below for more info.
 ## Setting up Python environment
 
 All the required Python libraries are listed in `pyproject.toml`. The exact versions I have used are recorded in `uv.lock` using [uv](https://docs.astral.sh/uv/).
-To set up analysis environment, create a virtual environment and install and the dependencies there.
+To set up analysis environment, create a virtual environment and install and the dependencies there. Because the PyTorch version you need depends on your hardware,
+it is recommended to first manually install PyTorch and then the rest of the packages. Here is the workflow with [uv](https://docs.astral.sh/uv/):
+
+1. Create virtual environment and activate it.
+
+    ```bash
+    uv venv --python=3.12
+    source .venv/bin/activate  # a bit different on Windows
+    ```
+
+1. Install PyTorch manually (see [PyTorch installation instructions](https://pytorch.org/get-started/locally/) for the correct `--index-url`).
+
+    ```bash
+    # Example for CPU-only installation.
+    uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+    ```
+
+1. Install the rest of the dependencies.
+
+    ```bash
+    uv pip install -r pyproject.toml
+    ```
+
+Now scripts can be run with `python <script_name.py>`.
+**NOTE**: I do not recommend `uv run` because it might change you PyTorch installation. Exception is if you want to replicate my environment exactly (might pull wrong PyTorch for you):
+
+```bash
+uv sync --locked # install exact versions of packages in uv.lock
+uv run python <script_name.py> # run script in the locked environment
+```
 
 ## Patch-dipole source space validation pipeline
 
