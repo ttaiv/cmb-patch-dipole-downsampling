@@ -4,8 +4,8 @@ This repository contains code related to my master's thesis "Improved MEG source
 The contents include
 
 1. Implementation of a patch-dipole downsampling method for the cerebellar source space (based on fitting dipoles to MEG field
-patterns obtained by simulating cerebellar patch activations). 
-2. MEG source estimation pipeline that was used to validate the functionality of downsampled cerebellar source space using simulated ground truth patch activations.
+patterns obtained by simulating cerebellar patch activations).
+2. MEG source estimation pipeline that was used to validate the functionality of the downsampled cerebellar source space using simulated ground truth patch activations.
 3. MEG source estimation pipeline for replicating the cerebellar source estimate from the poster by Ruuskanen et al. (2024) using both full and patch-dipole downsampled source space.
 
 ## Files
@@ -19,38 +19,41 @@ See section "Patch-dipole source space validation pipeline" below for more info.
 
 ## Setting up Python environment
 
-All required Python libraries are listed in `pyproject.toml`. The exact versions I used are recorded in `uv.lock`, created with [uv](https://docs.astral.sh/uv/). Because the correct PyTorch build depends on your hardware, install PyTorch manually first and then the remaining packages. Prerequisites: uv and `git` (MNE-Python is installed from a pinned git commit).
+All required Python libraries are listed in `pyproject.toml`. The exact resolved versions are recorded in `uv.lock`, and `uv` is used to install the environment. Prerequisites: `uv` and `git` (MNE-Python is installed from a pinned git commit).
 
-1. Create a virtual environment and activate it.
+PyTorch is hardware-specific, so install its locked version manually before syncing the remaining dependencies:
+
+1. Create and activate a virtual environment.
 
     ```bash
     uv venv --python=3.12
     source .venv/bin/activate  # Windows: .venv\Scripts\activate
     ```
 
-2. Install PyTorch. Open the [PyTorch installation selector](https://pytorch.org/get-started/locally/), choose Pip and your compute platform, and copy the URL after `--index-url`.
+2. Install the locked PyTorch version (`2.14.1`) for your hardware. Find the correct `--index-url` from this [PyTorch website](https://pytorch.org/get-started/previous-versions/).
 
     ```bash
     # Example for CPU-only installation.
-    uv pip install "torch>=2.14.1" --index-url https://download.pytorch.org/whl/cpu
+    uv pip install "torch==2.14.1" --index-url https://download.pytorch.org/whl/cpu
     ```
 
-    If the selector shows no `--index-url` (e.g. macOS), run `uv pip install "torch>=2.14.1"`.
+    If the PyTorch webpage shows no `--index-url`, just run without it.
 
-3. Install the rest of the dependencies. This installs the newest versions allowed by `pyproject.toml`, which may differ slightly from mine.
+3. Install every other dependency from the lockfile without replacing PyTorch.
 
     ```bash
-    uv pip install -r pyproject.toml
+    uv sync --locked --no-install-package torch
     ```
 
-Run scripts from the repository root with `python <script_name.py>`.
+4. Run scripts without environment synchronization, so uv cannot replace the hardware-specific PyTorch build.
 
-**NOTE**: I do not recommend `uv run` because it might change you PyTorch installation. Exception is if you want to replicate my environment exactly (might pull wrong PyTorch for you):
+    ```bash
+    python <script_name.py>
+    # or
+    uv run --no-sync python <script_name.py>
+    ```
 
-```bash
-uv sync --locked # install exact versions of packages in uv.lock
-uv run python <script_name.py> # run script in the locked environment
-```
+Do not run `uv sync` or `uv run` without `--no-sync` after installing the hardware-specific PyTorch build. For multi-subject runs, use `run_pipeline.sh`; it also uses `uv run --no-sync`.
 
 ## Patch-dipole source space validation pipeline
 
@@ -109,7 +112,6 @@ The `saccade_example*.py` scripts are a separate, pilot-data example of the full
 4. Run the plotting scripts after steps 1–3:
    - `saccade_example_plot.py` - Plot cortex and cerebellum source estimates from the full and patch-dipole source spaces side by side.
    - `saccade_example_plot_cerebellum.py` - Plot both source estimates on folded and inflated cerebellum meshes for comparison.
-
 
 ## References
 
