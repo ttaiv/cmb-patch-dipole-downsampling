@@ -87,10 +87,6 @@ In this environment, never run `uv run` without `--no-sync`, and never run `uv s
 - `calculate_snr.py` - might be suitable for calculating SNR for each patch (generated with Claude Code and not checked by me)
 - `check_patch_coverage.py` can be used to study the coverage of sampled Poisson patches
 
-### Simulation patches
-
-The patches simulated as ground truth (steps 10-16) are Poisson disc sampled patches, independent of the CMB patches that define the patch-dipole source space (steps 7-9). They are sampled separately for each subject on the dense cerebellum of the three-layer forward by `make_simulation_patches.py` (1000 patches, 7.5 mm radius and spacing, set in `config.py`).
-
 ### Running for several subjects
 
 By default the scripts run for `subject` set in `config.py`. Setting the `SUBJECT` environment variable overrides it, and `run_pipeline.sh` uses this to run steps for every subject in `subjects.txt` (or the ones given with `-s`) with plotting made non-blocking:
