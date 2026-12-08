@@ -19,31 +19,32 @@ See section "Patch-dipole source space validation pipeline" below for more info.
 
 ## Setting up Python environment
 
-All the required Python libraries are listed in `pyproject.toml`. The exact versions I have used are recorded in `uv.lock` using [uv](https://docs.astral.sh/uv/).
-To set up analysis environment, create a virtual environment and install and the dependencies there. Because the PyTorch version you need depends on your hardware,
-it is recommended to first manually install PyTorch and then the rest of the packages. Here is the workflow with [uv](https://docs.astral.sh/uv/):
+All required Python libraries are listed in `pyproject.toml`. The exact versions I used are recorded in `uv.lock`, created with [uv](https://docs.astral.sh/uv/). Because the correct PyTorch build depends on your hardware, install PyTorch manually first and then the remaining packages. Prerequisites: uv and `git` (MNE-Python is installed from a pinned git commit).
 
-1. Create virtual environment and activate it.
+1. Create a virtual environment and activate it.
 
     ```bash
     uv venv --python=3.12
-    source .venv/bin/activate  # a bit different on Windows
+    source .venv/bin/activate  # Windows: .venv\Scripts\activate
     ```
 
-1. Install PyTorch manually (see [PyTorch installation instructions](https://pytorch.org/get-started/locally/) for the correct `--index-url`).
+2. Install PyTorch. Open the [PyTorch installation selector](https://pytorch.org/get-started/locally/), choose Pip and your compute platform, and copy the URL after `--index-url`.
 
     ```bash
     # Example for CPU-only installation.
-    uv pip install torch --index-url https://download.pytorch.org/whl/cpu
+    uv pip install "torch>=2.14.1" --index-url https://download.pytorch.org/whl/cpu
     ```
 
-1. Install the rest of the dependencies.
+    If the selector shows no `--index-url` (e.g. macOS), run `uv pip install "torch>=2.14.1"`.
+
+3. Install the rest of the dependencies. This installs the newest versions allowed by `pyproject.toml`, which may differ slightly from mine.
 
     ```bash
     uv pip install -r pyproject.toml
     ```
 
-Now scripts can be run with `python <script_name.py>`.
+Run scripts from the repository root with `python <script_name.py>`.
+
 **NOTE**: I do not recommend `uv run` because it might change you PyTorch installation. Exception is if you want to replicate my environment exactly (might pull wrong PyTorch for you):
 
 ```bash
