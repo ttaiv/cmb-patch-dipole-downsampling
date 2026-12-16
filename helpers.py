@@ -11,7 +11,7 @@ import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 
 
-# Function by Seela
+# By Seela
 def get_subsampled_cerebellum_labels(
     cb_data, subsampling="sparse", set_hemi_cerebellum=True, copy_labels=True
 ) -> list[mne.Label]:
@@ -27,7 +27,7 @@ def get_subsampled_cerebellum_labels(
     return labels
 
 
-# Also by Seela
+# By Seela
 def get_mean_triangle_side_length(rr: np.ndarray, tris: np.ndarray) -> float:
     # vertices
     v1, v2, v3 = rr[tris[:, 0], :], rr[tris[:, 1], :], rr[tris[:, 2], :]
