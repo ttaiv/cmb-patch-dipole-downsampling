@@ -1,3 +1,8 @@
+"""Sample circular cerebellar patches with Poisson disc sampled centers.
+
+Adapted from Seela Saartoala's implementation.
+"""
+
 import mne
 import numpy as np
 from mne.io.constants import FIFF
