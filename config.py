@@ -5,9 +5,9 @@ from typing import Literal
 import numpy as np
 
 # Input data
-_base_dir = Path("/m/nbe/project/cerebmeg/data/dipole_validation")
+_base_dir = Path("/path/to/dipole_validation")
 subjects_dir = _base_dir / "freesurfer"
-cmb_dir = Path("/u/69/taivait1/unix/cmb_data")
+cmb_dir = Path("/path/to/cmb_data")
 # SUBJECT environment variable overrides the default
 subject = os.environ.get("SUBJECT", "sub-s02y2")
 

@@ -23,8 +23,8 @@ logging.basicConfig(level=logging.INFO)
 subject = "pilot01"
 some_number = "240216"
 
-base_dir = Path("/m/nbe/project/cerebmeg/data")
-cmb_dir = Path("/u/69/taivait1/unix/cmb_data")
+base_dir = Path("/path/to/data")
+cmb_dir = Path("/path/to/cmb_data")
 
 processed_meg_dir = base_dir / "triux" / "processed" / subject / some_number
 evoked_fname = (

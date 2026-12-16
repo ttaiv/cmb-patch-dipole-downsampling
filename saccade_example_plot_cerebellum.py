@@ -29,6 +29,7 @@ cmap = "Reds"
 clim = (6, 20)
 
 data_dir = Path.cwd() / "data"
+cmb_dir = Path("/path/to/cmb_data")
 # Source estimates and the forwards whose source spaces they are on, by source space.
 stc_fnames = {
     "dipole": data_dir / f"{subject}_patch_dipole_stc.h5",
@@ -40,7 +41,7 @@ fwd_fnames = {
 }
 src_type_labels = {"dipole": "Patch-dipole", "full": "Full"}
 
-with open("/u/69/taivait1/unix/cmb_data/data/cerebellum_geo", "rb") as f:
+with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cb_data = pickle.load(f)
 
 # %% Get the plotted values on the cerebellum mesh.

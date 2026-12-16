@@ -23,8 +23,8 @@ cerebellum_subsampling = "dense"
 subject = "pilot01"
 some_number = "240216"
 
-base_dir = Path("/m/nbe/project/cerebmeg/data")
-cmb_dir = Path("/u/69/taivait1/unix/cmb_data")
+base_dir = Path("/path/to/data")
+cmb_dir = Path("/path/to/cmb_data")
 
 subjects_dir = base_dir / "mri"
 processed_meg_dir = base_dir / "triux" / "processed" / subject / some_number
@@ -99,7 +99,7 @@ evoked = evoked_list[0]
 noise_cov = mne.read_cov(cov_fname_left)
 
 # Set prior source variance based on source areas.
-with open("/u/69/taivait1/unix/cmb_data/data/cerebellum_geo", "rb") as f:
+with open(cmb_dir / "data" / "cerebellum_geo", "rb") as f:
     cb_data = pickle.load(f)
 
 areas_cortex = calculate_source_areas(fwd["src"][0])
