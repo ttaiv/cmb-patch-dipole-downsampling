@@ -1,8 +1,8 @@
 # Cerebellum patch-dipole downsampling
 
-This repository contains code related to Teemu Taivainen's master's thesis **Improved MEG source estimation tools for the cerebellum**.
-Some functions in `helpers.py` (marked with comment) are implemented by Seela Saartoala and code in `patch_sampling.py` is based on Seela's original
-implementation (thank you Seela!).
+This repository contains code related to **Teemu Taivainen**'s master's thesis **Improved MEG source estimation tools for the cerebellum**.
+Some functions in `helpers.py` (marked with comment) are implemented by **Seela Saartoala** and code in `patch_sampling.py` is based on Seela's original
+implementation (thank you Seela!). The code is released under the BSD 3-Clause license, see [LICENSE](LICENSE).
 
 The contents include
 
