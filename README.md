@@ -1,6 +1,9 @@
 # CMB patch-dipole downsampling
 
-This repository contains code related to my master's thesis **Improved MEG source estimation tools for the cerebellum**.
+This repository contains code related to Teemu Taivainen's master's thesis **Improved MEG source estimation tools for the cerebellum**.
+Some functions in `helpers.py` (marked with comment) are implemented by Seela Saartoala and code in `patch_sampling.py` is based on Seela's original
+implementation (thank you Seela!).
+
 The contents include
 
 1. Implementation of a patch-dipole downsampling method for the cerebellar source space (based on fitting dipoles to MEG field
